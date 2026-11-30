@@ -67,28 +67,56 @@ npm run seed          # demo login: 6000000001 (or demo@nammaaasthi.local) / dem
 npm run seed:clear    # removes the demo user and its listings
 ```
 
-## 3. Deploy free for testing (Render + MongoDB Atlas)
+## 3. Deploy: API on Render (free) + website on AWS S3
 
-One free Render web service runs everything: API, chat and the website. All data, including photos and videos, is in MongoDB, so nothing is lost when Render's free server sleeps and wipes its disk. Files: [render.yaml](render.yaml).
+```
+Browser ──► S3 (or CloudFront)   static React site (client/dist)
+   └──────► Render               API + Socket.IO chat + photos/videos ──► MongoDB Atlas
+```
+
+All data, including photos and videos (GridFS), is in MongoDB, so nothing is lost when Render's free server sleeps and wipes its disk.
 
 > **Storage budget:** the free Atlas cluster holds 512 MB in total. Photos are compressed in the browser (≈0.3–0.6 MB each) and videos are limited to `MAX_VIDEO_MB` (default 30 MB). The admin overview shows current usage.
 
+### 3a. API on Render
+
 1. **MongoDB Atlas** → Network Access → **Add IP Address → Allow access from anywhere (0.0.0.0/0)** (Render's free plan has no fixed IP).
-2. **Push the project to GitHub** (`.env` files are git-ignored and are never uploaded):
-   ```bash
-   git init && git add . && git commit -m "Namma Aasthi"
-   git branch -M main
-   git remote add origin https://github.com/<you>/namma-aasthi.git
-   git push -u origin main
+2. Push the project to GitHub (`.env` files are git-ignored and never uploaded).
+3. <https://render.com> (sign in with GitHub) → **New → Blueprint** → choose the repo ([render.yaml](render.yaml) deploys only the `server` folder). Fill in:
+   - `MONGO_URI`: the same Atlas string as in `server/.env`
+   - `CLIENT_URL`: your website address from step 3b, with no trailing slash, e.g. `http://namma-aasthi-web.s3-website.ap-south-1.amazonaws.com`. Add a CloudFront `https://…` URL too, comma-separated, if you use one.
+4. Note the API URL Render gives you, e.g. `https://namma-aasthi-api.onrender.com`. Opening it shows `{"ok":true,…}`.
+
+### 3b. Website on S3
+
+1. Point the client at the API: copy `client/.env.production.example` to `client/.env.production` and set
+   `VITE_API_URL=https://namma-aasthi-api.onrender.com` (your Render URL).
+2. Build: `npm run build --prefix client` → creates `client/dist`.
+3. AWS console → **S3 → Create bucket**, e.g. `namma-aasthi-web`, region **ap-south-1 (Mumbai)**. Untick **Block all public access**.
+4. Bucket → **Properties → Static website hosting → Enable**. Set both the **Index document** and the **Error document** to `index.html`. The error document makes links like `/property/123` and `/admin` work.
+5. Bucket → **Permissions → Bucket policy**:
+   ```json
+   { "Version": "2012-10-17", "Statement": [{ "Sid": "PublicRead", "Effect": "Allow", "Principal": "*",
+     "Action": "s3:GetObject", "Resource": "arn:aws:s3:::namma-aasthi-web/*" }] }
    ```
-3. **Render** (<https://render.com>, sign in with GitHub) → **New → Blueprint** → choose the repo. When asked, fill in
-   `MONGO_URI`, the same Atlas string as in `server/.env` (with the real password).
-   Render builds with `npm run build:deploy`, starts with `npm start`, and gives you `https://namma-aasthi.onrender.com` (or a similar URL).
-4. **Admin**: if the live site uses the same Atlas database, the admin you created locally with `npm run create-admin` already works there.
+6. Upload the **contents** of `client/dist` (not the folder itself), using the console's **Upload** or the AWS CLI:
+   ```bash
+   aws s3 sync client/dist s3://namma-aasthi-web --delete --exclude index.html --cache-control "public,max-age=31536000,immutable"
+   aws s3 cp client/dist/index.html s3://namma-aasthi-web/index.html --cache-control "no-cache"
+   ```
+7. Open the **Bucket website endpoint** shown under Static website hosting (`http://namma-aasthi-web.s3-website.ap-south-1.amazonaws.com`).
 
-Free-plan behaviour: the app sleeps after 15 minutes without visitors, and the next visit takes about a minute to wake it. Paid plans don't sleep.
+**HTTPS (recommended):** the S3 website address is HTTP only. Browsers mark it "Not secure" and block the **Near me** location button. Put **CloudFront** in front:
+origin = the S3 *website endpoint*, Viewer protocol = *Redirect HTTP to HTTPS*, Default root object = `index.html`, and Error pages: 403 and 404 → `/index.html` with response code 200.
+Then add the `https://xxxx.cloudfront.net` address to `CLIENT_URL` on Render. After each re-upload, create an invalidation for `/index.html`.
 
-Manual alternative (any Node host): `npm run build:deploy`, then `npm start` with the environment variables from `server/.env.example`.
+**Updating:** API → push to GitHub (Render redeploys automatically). Website → build again and re-upload (step 6).
+
+**Admin:** the live API uses the same Atlas database, so an admin created locally with `npm run create-admin` works at `<your website>/admin/login`.
+
+Free-plan behaviour: the API sleeps after 15 minutes without visitors, and the next visit takes about a minute to wake it. Paid plans don't sleep.
+
+Single-server alternative (any Node host serving both API and website): `npm run build:deploy`, then `npm start`.
 
 ## How admin access is protected
 

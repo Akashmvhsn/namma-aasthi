@@ -40,6 +40,9 @@ export function createApp() {
   if (fs.existsSync(indexHtml)) {
     app.use(express.static(CLIENT_DIST, { index: false, maxAge: '1h' }));
     app.get(/^\/(?!api\/|uploads\/|socket\.io\/).*/, (_req, res) => res.sendFile(indexHtml));
+  } else {
+    // API-only deployment (website hosted elsewhere, e.g. S3)
+    app.get('/', (_req, res) => res.json({ ok: true, name: 'Namma Aasthi API', health: '/api/health' }));
   }
 
   app.use(notFound);

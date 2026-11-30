@@ -17,6 +17,10 @@ export function SocketProvider({ children }) {
   const activeConversation = useRef(null);
   const userIdRef = useRef(null);
   userIdRef.current = user?._id;
+  // `navigate` changes identity on every route change; keep it in a ref so the socket
+  // is NOT torn down and reconnected each time the user moves between pages.
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
 
   const refreshUnread = useCallback(() => {
     api.get('/chat/unread').then((r) => setUnread(r.data.count)).catch(() => {});
@@ -48,7 +52,7 @@ export function SocketProvider({ children }) {
             className="toast-msg"
             onClick={() => {
               toast.dismiss(t.id);
-              navigate(`/chat/${conversationId}`);
+              navigateRef.current(`/chat/${conversationId}`);
             }}
           >
             <strong>💬 {senderName || 'New message'}</strong>
@@ -73,7 +77,7 @@ export function SocketProvider({ children }) {
       s.disconnect();
       setConnected(false);
     };
-  }, [token, refreshUnread, navigate]);
+  }, [token, refreshUnread]);
 
   const queryPresence = useCallback(
     (ids) => {
