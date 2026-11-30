@@ -1,0 +1,207 @@
+import mongoose from 'mongoose';
+import User from '../models/User.js';
+import Property from '../models/Property.js';
+import Conversation from '../models/Conversation.js';
+import Message from '../models/Message.js';
+import { ApiError, asyncHandler, escapeRegex } from '../utils/http.js';
+import { removeUploadedFiles } from '../utils/files.js';
+import { disconnectUser } from '../services/chatService.js';
+import { STATUSES } from '../data/constants.js';
+
+const page = (q, max = 50) => {
+  const limit = Math.min(Math.max(parseInt(q.limit, 10) || 20, 1), max);
+  const p = Math.max(parseInt(q.page, 10) || 1, 1);
+  return { limit, page: p, skip: (p - 1) * limit };
+};
+const oid = (id, what = 'Item') => {
+  if (!mongoose.isValidObjectId(id)) throw new ApiError(404, `${what} not found`);
+  return new mongoose.Types.ObjectId(String(id));
+};
+
+/** GET /api/admin/stats */
+export const stats = asyncHandler(async (_req, res) => {
+  const weekAgo = new Date(Date.now() - 7 * 86400000);
+  const [
+    users, admins, blocked, newUsers,
+    byStatus, hidden, newListings, byCategory, byDistrict, byListingType,
+    conversations, messages, messagesWeek,
+  ] = await Promise.all([
+    User.countDocuments(),
+    User.countDocuments({ role: 'admin' }),
+    User.countDocuments({ blocked: true }),
+    User.countDocuments({ createdAt: { $gte: weekAgo } }),
+    Property.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
+    Property.countDocuments({ $or: [{ adminHidden: true }, { ownerBlocked: true }] }),
+    Property.countDocuments({ createdAt: { $gte: weekAgo } }),
+    Property.aggregate([{ $match: { status: 'active' } }, { $group: { _id: '$category', count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
+    Property.aggregate([{ $match: { status: 'active' } }, { $group: { _id: '$location.district', count: { $sum: 1 } } }, { $sort: { count: -1 } }, { $limit: 10 }]),
+    Property.aggregate([{ $match: { status: 'active' } }, { $group: { _id: '$listingType', count: { $sum: 1 } } }]),
+    Conversation.countDocuments(),
+    Message.countDocuments(),
+    Message.countDocuments({ createdAt: { $gte: weekAgo } }),
+  ]);
+  const status = Object.fromEntries(byStatus.map((s) => [s._id, s.count]));
+  const toList = (rows) => rows.map((r) => ({ key: r._id || 'unknown', count: r.count }));
+
+  // Storage: photos/videos live in GridFS inside the same database (Atlas free tier = 512 MB total)
+  const db = mongoose.connection.db;
+  const [media] = await db.collection('media.files')
+    .aggregate([{ $group: { _id: null, files: { $sum: 1 }, bytes: { $sum: '$length' } } }])
+    .toArray();
+  let dbBytes = null;
+  try {
+    const s = await db.stats();
+    dbBytes = (s.dataSize || 0) + (s.indexSize || 0);
+  } catch {
+    /* dbStats not permitted on some tiers */
+  }
+
+  res.json({
+    storage: { mediaFiles: media?.files || 0, mediaBytes: media?.bytes || 0, dbBytes },
+    users: { total: users, admins, blocked, newThisWeek: newUsers },
+    listings: {
+      total: (status.active || 0) + (status.sold || 0) + (status.inactive || 0),
+      active: status.active || 0,
+      sold: status.sold || 0,
+      inactive: status.inactive || 0,
+      hidden,
+      newThisWeek: newListings,
+    },
+    chat: { conversations, messages, messagesThisWeek: messagesWeek },
+    byCategory: toList(byCategory),
+    byDistrict: toList(byDistrict),
+    byListingType: toList(byListingType),
+  });
+});
+
+/** GET /api/admin/properties?q&status&district&visibility(hidden|visible)&page&limit */
+export const listProperties = asyncHandler(async (req, res) => {
+  const q = req.query;
+  const { limit, page: p, skip } = page(q);
+  const filter = {};
+  if (STATUSES.includes(q.status)) filter.status = q.status;
+  if (q.district) filter['location.district'] = String(q.district);
+  if (q.visibility === 'hidden') filter.$or = [{ adminHidden: true }, { ownerBlocked: true }];
+  if (q.visibility === 'visible') Object.assign(filter, { adminHidden: { $ne: true }, ownerBlocked: { $ne: true } });
+  if (q.q && String(q.q).trim()) {
+    const rx = new RegExp(escapeRegex(String(q.q).trim().slice(0, 80)), 'i');
+    const owners = await User.find({ $or: [{ name: rx }, { email: rx }] }).select('_id').limit(200).lean();
+    filter.$and = [{ $or: [{ title: rx }, { 'location.locality': rx }, { 'location.taluk': rx }, { owner: { $in: owners.map((o) => o._id) } }] }];
+  }
+  const [items, total] = await Promise.all([
+    Property.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .select('-description')
+      .populate('owner', 'name email phone blocked')
+      .lean(),
+    Property.countDocuments(filter),
+  ]);
+  res.json({ items, total, page: p, pages: Math.ceil(total / limit) });
+});
+
+/** PATCH /api/admin/properties/:id { adminHidden?, adminNote?, status? } */
+export const moderateProperty = asyncHandler(async (req, res) => {
+  const property = await Property.findById(oid(req.params.id, 'Property'));
+  if (!property) throw new ApiError(404, 'Property not found');
+  const { adminHidden, adminNote, status } = req.body;
+  if (adminHidden !== undefined) property.adminHidden = Boolean(adminHidden);
+  if (adminNote !== undefined) property.adminNote = String(adminNote || '').trim().slice(0, 300) || undefined;
+  if (!property.adminHidden) property.adminNote = undefined; // a note only makes sense while hidden
+  if (status !== undefined) {
+    if (!STATUSES.includes(status)) throw new ApiError(400, 'Invalid status');
+    property.status = status;
+  }
+  await property.save();
+  await property.populate('owner', 'name email phone blocked');
+  res.json({ property });
+});
+
+/** DELETE /api/admin/properties/:id */
+export const deleteProperty = asyncHandler(async (req, res) => {
+  const property = await Property.findById(oid(req.params.id, 'Property'));
+  if (!property) throw new ApiError(404, 'Property not found');
+  const files = [...property.images.map((i) => i.filename), property.video?.filename];
+  await property.deleteOne();
+  await removeUploadedFiles(files);
+  res.json({ ok: true });
+});
+
+/** GET /api/admin/users?q&role&blocked&page&limit */
+export const listUsers = asyncHandler(async (req, res) => {
+  const q = req.query;
+  const { limit, page: p, skip } = page(q);
+  const filter = {};
+  if (q.role === 'admin' || q.role === 'user') filter.role = q.role;
+  if (q.blocked === 'true') filter.blocked = true;
+  if (q.blocked === 'false') filter.blocked = { $ne: true };
+  if (q.q && String(q.q).trim()) {
+    const rx = new RegExp(escapeRegex(String(q.q).trim().slice(0, 80)), 'i');
+    filter.$or = [{ name: rx }, { email: rx }, { phone: rx }];
+  }
+  const [users, total] = await Promise.all([
+    User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).select('-favorites').lean(),
+    User.countDocuments(filter),
+  ]);
+  const counts = await Property.aggregate([
+    { $match: { owner: { $in: users.map((u) => u._id) } } },
+    { $group: { _id: '$owner', total: { $sum: 1 }, active: { $sum: { $cond: [{ $eq: ['$status', 'active'] }, 1, 0] } } } },
+  ]);
+  const byOwner = Object.fromEntries(counts.map((c) => [String(c._id), c]));
+  const items = users.map((u) => ({
+    ...u,
+    listings: byOwner[String(u._id)]?.total || 0,
+    activeListings: byOwner[String(u._id)]?.active || 0,
+  }));
+  res.json({ items, total, page: p, pages: Math.ceil(total / limit) });
+});
+
+/** PATCH /api/admin/users/:id { role?, blocked?, blockedReason? } */
+export const updateUser = asyncHandler(async (req, res) => {
+  const id = oid(req.params.id, 'User');
+  const user = await User.findById(id);
+  if (!user) throw new ApiError(404, 'User not found');
+  const self = user._id.equals(req.user._id);
+  const { role, blocked, blockedReason } = req.body;
+
+  if (role !== undefined) {
+    if (!['user', 'admin'].includes(role)) throw new ApiError(400, 'Invalid role');
+    if (self && role !== 'admin') throw new ApiError(400, 'You cannot remove your own admin access');
+    if (user.role === 'admin' && role === 'user' && (await User.countDocuments({ role: 'admin' })) <= 1) {
+      throw new ApiError(400, 'At least one admin must remain');
+    }
+    user.role = role;
+  }
+
+  if (blocked !== undefined) {
+    if (self) throw new ApiError(400, 'You cannot block your own account');
+    if (blocked && user.role === 'admin') throw new ApiError(400, 'Remove admin access before blocking this account');
+    user.blocked = Boolean(blocked);
+    user.blockedReason = user.blocked ? String(blockedReason || '').trim().slice(0, 300) || undefined : undefined;
+    // Hide / restore all of the user's listings, and kick them out of live chat.
+    await Property.updateMany({ owner: user._id }, { $set: { ownerBlocked: user.blocked } }, { timestamps: false });
+    if (user.blocked) disconnectUser(user._id);
+  }
+
+  await user.save();
+  res.json({ user: user.toJSON() });
+});
+
+/** DELETE /api/admin/users/:id — removes the account and all of its listings (+ files) */
+export const deleteUser = asyncHandler(async (req, res) => {
+  const id = oid(req.params.id, 'User');
+  if (id.equals(req.user._id)) throw new ApiError(400, 'You cannot delete your own account here');
+  const user = await User.findById(id);
+  if (!user) throw new ApiError(404, 'User not found');
+  if (user.role === 'admin') throw new ApiError(400, 'Remove admin access before deleting this account');
+
+  const props = await Property.find({ owner: id }).select('images video').lean();
+  const files = props.flatMap((p) => [...(p.images || []).map((i) => i.filename), p.video?.filename]);
+  await Property.deleteMany({ owner: id });
+  await User.updateMany({ favorites: { $in: props.map((p) => p._id) } }, { $pull: { favorites: { $in: props.map((p) => p._id) } } });
+  await user.deleteOne();
+  disconnectUser(id);
+  await removeUploadedFiles(files);
+  res.json({ ok: true, removedListings: props.length });
+});

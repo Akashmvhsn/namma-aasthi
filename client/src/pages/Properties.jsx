@@ -1,0 +1,167 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { FaSlidersH, FaThLarge, FaMap, FaTimes } from 'react-icons/fa';
+import api, { errMsg } from '../api/client.js';
+import { useLocations } from '../hooks/useLocations.js';
+import FilterPanel from '../components/FilterPanel.jsx';
+import PropertyCard from '../components/PropertyCard.jsx';
+import ResultsMap from '../components/ResultsMap.jsx';
+import QuoteBanner from '../components/QuoteBanner.jsx';
+import { EmptyState, Loader, Pagination } from '../components/Common.jsx';
+import {
+  AGE_MAP, AREA_UNIT_MAP, BHK_MAP, CATEGORY_MAP, FACING_MAP, LISTING_MAP, SORTS,
+} from '../data/constants.js';
+import { formatPrice } from '../utils/format.js';
+
+const PAGE_SIZE = 12;
+
+function toApiParams(f) {
+  const p = { ...f, limit: PAGE_SIZE };
+  if (p.age) {
+    const b = AGE_MAP[p.age];
+    if (b) {
+      p.minAge = b.min;
+      if (b.max != null) p.maxAge = b.max;
+    }
+  }
+  delete p.age;
+  delete p.place;
+  return p;
+}
+
+const clean = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== '' && v != null));
+
+function activeChips(f) {
+  const chips = [];
+  const csvLabels = (v, map, key = 'en') => v.split(',').map((x) => map[x]?.[key] || map[x]?.label || x).join(', ');
+  if (f.q) chips.push({ label: `“${f.q}”`, keys: ['q'] });
+  if (f.listingType) chips.push({ label: `${LISTING_MAP[f.listingType]?.en} · ${LISTING_MAP[f.listingType]?.kn}`, keys: ['listingType'] });
+  if (f.district) chips.push({ label: f.district, keys: ['district', 'taluk'] });
+  if (f.taluk) chips.push({ label: `${f.taluk} taluk`, keys: ['taluk'] });
+  if (f.lat && f.lng) chips.push({ label: `${f.radius || 10} km around ${f.place || 'point'}`, keys: ['lat', 'lng', 'radius', 'place'] });
+  if (f.category) chips.push({ label: csvLabels(f.category, CATEGORY_MAP), keys: ['category'] });
+  if (f.bhk) chips.push({ label: csvLabels(f.bhk, BHK_MAP, 'label'), keys: ['bhk'] });
+  if (f.minPrice || f.maxPrice) {
+    chips.push({ label: `${f.minPrice ? formatPrice(f.minPrice) : 'Any'} – ${f.maxPrice ? formatPrice(f.maxPrice) : 'Any'}`, keys: ['minPrice', 'maxPrice'] });
+  }
+  if (f.age) chips.push({ label: `Age: ${AGE_MAP[f.age]?.en || f.age}`, keys: ['age'] });
+  if (f.dimension) chips.push({ label: `${f.dimension} ft`, keys: ['dimension'] });
+  if (f.minArea || f.maxArea) {
+    const u = AREA_UNIT_MAP[f.areaUnit || 'sqft']?.en;
+    chips.push({ label: `${f.minArea || 0} – ${f.maxArea || '∞'} ${u}`, keys: ['minArea', 'maxArea', 'areaUnit'] });
+  }
+  if (f.facing) chips.push({ label: `${csvLabels(f.facing, FACING_MAP)} facing`, keys: ['facing'] });
+  return chips;
+}
+
+export default function Properties() {
+  const [params, setParams] = useSearchParams();
+  const key = params.toString();
+  const filters = useMemo(() => Object.fromEntries(new URLSearchParams(key).entries()), [key]);
+  const { getDistrict } = useLocations();
+  const [data, setData] = useState({ items: [], total: 0, pages: 0, page: 1 });
+  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState('grid');
+  const [drawer, setDrawer] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    api
+      .get('/properties', { params: toApiParams(filters) })
+      .then((r) => alive && setData(r.data))
+      .catch((err) => alive && toast.error(errMsg(err)))
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [filters]);
+
+  useEffect(() => {
+    document.body.style.overflow = drawer ? 'hidden' : '';
+    return () => { document.body.style.overflow = ''; };
+  }, [drawer]);
+
+  const update = (patch) => {
+    setParams(clean({ ...filters, ...patch, page: patch.page ?? '' }));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const applyFilters = (f) => setParams(clean({ q: filters.q, sort: filters.sort, ...f }));
+  const removeKeys = (keys) => update(Object.fromEntries(keys.map((k) => [k, ''])));
+
+  const chips = activeChips(filters);
+  const district = getDistrict(filters.district);
+  const hasGeo = filters.lat && filters.lng;
+  const centre = hasGeo ? { lat: Number(filters.lat), lng: Number(filters.lng) } : null;
+
+  const heading = filters.taluk
+    ? `${filters.taluk}, ${filters.district}`
+    : district
+      ? `${district.name} · ${district.kn}`
+      : 'All of Karnataka · ಕರ್ನಾಟಕ';
+
+  return (
+    <div className="container browse">
+      <aside className={`browse-filters ${drawer ? 'open' : ''}`}>
+        <FilterPanel filters={filters} onApply={applyFilters} onClose={drawer ? () => setDrawer(false) : undefined} />
+      </aside>
+      {drawer && <div className="drawer-backdrop" onClick={() => setDrawer(false)} aria-hidden="true" />}
+
+      <section className="browse-main">
+        <div className="browse-head">
+          <div>
+            <h1>{heading}</h1>
+            <p className="muted">
+              {loading ? 'Searching…' : `${data.total.toLocaleString('en-IN')} properties found`}
+              <span className="kn"> · {loading ? 'ಹುಡುಕಲಾಗುತ್ತಿದೆ' : `${data.total} ಆಸ್ತಿಗಳು ಲಭ್ಯ`}</span>
+            </p>
+          </div>
+          <div className="browse-tools">
+            <button type="button" className="btn btn-outline btn-filters" onClick={() => setDrawer(true)}>
+              <FaSlidersH /> Filters {chips.length > 0 && <span className="count-badge">{chips.length}</span>}
+            </button>
+            <select className="input input-sm" value={filters.sort || 'newest'} onChange={(e) => update({ sort: e.target.value })} aria-label="Sort">
+              {SORTS.map((s) => (
+                <option key={s.value} value={s.value} disabled={s.value === 'nearest' && !hasGeo}>{s.en}</option>
+              ))}
+            </select>
+            <div className="segmented segmented-sm">
+              <button type="button" className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')} aria-label="Grid view"><FaThLarge /></button>
+              <button type="button" className={view === 'map' ? 'on' : ''} onClick={() => setView('map')} aria-label="Map view"><FaMap /></button>
+            </div>
+          </div>
+        </div>
+
+        {chips.length > 0 && (
+          <div className="active-chips">
+            {chips.map((c) => (
+              <button type="button" key={c.label + c.keys[0]} className="chip on" onClick={() => removeKeys(c.keys)}>
+                {c.label} <FaTimes />
+              </button>
+            ))}
+            <button type="button" className="link-btn" onClick={() => setParams({})}>Clear all</button>
+          </div>
+        )}
+
+        {loading ? (
+          <Loader />
+        ) : data.items.length === 0 ? (
+          <EmptyState icon="🔍" title="No properties match your filters" kn="ಯಾವುದೇ ಆಸ್ತಿ ಸಿಕ್ಕಿಲ್ಲ — ಫಿಲ್ಟರ್ ಬದಲಿಸಿ ನೋಡಿ">
+            <p className="muted">Try a bigger radius, another taluk or a wider price range.</p>
+            <button type="button" className="btn btn-outline" onClick={() => setParams({})}>Clear filters</button>
+          </EmptyState>
+        ) : view === 'map' ? (
+          <ResultsMap items={data.items} centre={centre} radiusKm={hasGeo ? Number(filters.radius) || 10 : null} />
+        ) : (
+          <div className="grid-cards">
+            {data.items.map((p) => <PropertyCard key={p._id} property={p} />)}
+          </div>
+        )}
+
+        <Pagination page={data.page} pages={data.pages} onChange={(page) => update({ page: String(page) })} />
+        <div className="browse-quote"><QuoteBanner variant="strip" /></div>
+      </section>
+    </div>
+  );
+}

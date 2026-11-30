@@ -1,0 +1,22 @@
+{
+  "name": "namma-aasthi",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ನಮ್ಮ ಆಸ್ತಿ — Karnataka real estate marketplace (MERN + Socket.IO chat)",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "dev": "concurrently -k -n server,client -c red,yellow \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "build": "npm run build --prefix client",
+    "build:deploy": "npm install --omit=dev --prefix server && npm install --include=dev --prefix client && npm run build --prefix client",
+    "start": "npm start --prefix server",
+    "seed": "npm run seed --prefix server",
+    "seed:clear": "npm run seed:clear --prefix server",
+    "create-admin": "npm run create-admin --prefix server --"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

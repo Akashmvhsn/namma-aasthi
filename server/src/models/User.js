@@ -1,0 +1,42 @@
+import mongoose from 'mongoose';
+import bcrypt from 'bcryptjs';
+
+const userSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 60 },
+    // Sign-in works with EITHER the phone number or the email + the same password.
+    // Phone is mandatory at sign-up; email is optional (unique only when present).
+    email: { type: String, unique: true, sparse: true, lowercase: true, trim: true },
+    password: { type: String, select: false }, // always set at registration (bcrypt hash)
+    avatar: { type: String },
+    phone: { type: String, trim: true, unique: true, sparse: true }, // 10-digit Indian mobile
+    district: { type: String },
+    favorites: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Property' }],
+    lastSeen: { type: Date },
+    // Admins are created only via `npm run create-admin` — never through the public API.
+    role: { type: String, enum: ['user', 'admin'], default: 'user', index: true },
+    blocked: { type: Boolean, default: false },
+    blockedReason: { type: String, maxlength: 300 },
+  },
+  { timestamps: true }
+);
+
+userSchema.pre('save', async function hashPassword() {
+  if (!this.isModified('password') || !this.password) return;
+  this.password = await bcrypt.hash(this.password, 10);
+});
+
+userSchema.methods.comparePassword = function comparePassword(plain) {
+  if (!this.password) return Promise.resolve(false);
+  return bcrypt.compare(plain, this.password);
+};
+
+userSchema.set('toJSON', {
+  transform(_doc, ret) {
+    delete ret.password;
+    delete ret.__v;
+    return ret;
+  },
+});
+
+export default mongoose.models.User || mongoose.model('User', userSchema);
