@@ -17,7 +17,7 @@ async function storeMedia(images, video) {
 }
 const mediaNames = ({ storedImages, storedVideo }) => [...storedImages.map((i) => i.filename), storedVideo?.filename];
 import {
-  LISTING_TYPES, CATEGORIES, BHK_TYPES, AREA_UNITS, FACING, FURNISHING, MAX_IMAGES, MAX_IMAGE_MB, STATUSES,
+  LISTING_TYPES, ALL_CATEGORIES, BHK_TYPES, AREA_UNITS, FACING, FURNISHING, MIN_IMAGES, MAX_IMAGES, MAX_IMAGE_MB, STATUSES,
 } from '../data/constants.js';
 
 const SORTS = {
@@ -71,7 +71,7 @@ export const listProperties = asyncHandler(async (req, res) => {
 
   const listingTypes = csv(q.listingType, LISTING_TYPES);
   if (listingTypes.length) filter.listingType = { $in: listingTypes };
-  const categories = csv(q.category, CATEGORIES);
+  const categories = csv(q.category, ALL_CATEGORIES);
   if (categories.length) filter.category = { $in: categories };
   const bhks = csv(q.bhk, BHK_TYPES);
   if (bhks.length) filter.bhk = { $in: bhks };
@@ -247,7 +247,7 @@ export const createProperty = asyncHandler(async (req, res) => {
   const images = req.files?.images || [];
   const video = req.files?.video?.[0];
   checkImageSizes(images);
-  if (images.length < 1) throw new ApiError(400, 'Please add at least one photo of the property');
+  if (images.length < MIN_IMAGES) throw new ApiError(400, `Please add at least ${MIN_IMAGES} photos of the property`);
   if (images.length > MAX_IMAGES) throw new ApiError(400, `Maximum ${MAX_IMAGES} images allowed`);
 
   const data = parsePropertyInput(parseData(req));
@@ -287,13 +287,13 @@ export const updateProperty = asyncHandler(async (req, res) => {
   checkImageSizes(newImages);
 
   const raw = parseData(req);
-  const data = parsePropertyInput(raw);
+  const data = parsePropertyInput(raw, { currentCategory: property.category });
 
   const keep = Array.isArray(raw.keepImages) ? raw.keepImages : property.images.map((i) => i.filename);
   const kept = property.images.filter((i) => keep.includes(i.filename) || keep.includes(i.url));
   const removed = property.images.filter((i) => !kept.includes(i));
   const total = kept.length + newImages.length;
-  if (total < 1) throw new ApiError(400, 'Please keep at least one photo');
+  if (total < MIN_IMAGES) throw new ApiError(400, `Please keep at least ${MIN_IMAGES} photos`);
   if (total > MAX_IMAGES) throw new ApiError(400, `Maximum ${MAX_IMAGES} images allowed`);
 
   const media = await storeMedia(newImages, newVideo);

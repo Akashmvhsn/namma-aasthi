@@ -26,5 +26,14 @@ services:
         generateValue: true
       - key: JWT_EXPIRES_IN
         value: 30d
-      - key: MAX_VIDEO_MB       # photos & videos are stored in MongoDB (GridFS); Atlas free tier = 512 MB
+      - key: MAX_VIDEO_MB
         value: "30"
+      # Photos & videos in AWS S3 (leave S3_BUCKET empty to keep them in MongoDB GridFS)
+      - key: S3_BUCKET          # e.g. namma-aasthi-media (NOT the website bucket)
+        sync: false
+      - key: AWS_REGION         # the media bucket's region, e.g. ap-southeast-2 (Sydney) or ap-south-1 (Mumbai)
+        sync: false
+      - key: AWS_ACCESS_KEY_ID  # IAM user limited to the media bucket
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false

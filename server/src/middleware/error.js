@@ -51,7 +51,11 @@ export const errorHandler = async (err, req, res, _next) => {
     message = 'Invalid JSON body';
   }
 
-  if (status >= 500) console.error(err);
+  if (status >= 500) {
+    console.error(err);
+    // Don't reveal server internals (config, stack details) to visitors in production; the log has them.
+    if (process.env.NODE_ENV === 'production') message = 'Something went wrong. Please try again.';
+  }
 
   res.status(status).json({ message, ...(err.details ? { details: err.details } : {}) });
 };

@@ -1,6 +1,10 @@
 export const LISTING_TYPES = ['sale', 'rent', 'lease'];
 
-export const CATEGORIES = ['apartment', 'house', 'villa', 'plot', 'agricultural', 'farmhouse', 'commercial', 'pg'];
+// Categories people can post today. Older listings may still use a retired category, so the database
+// and search keep accepting ALL_CATEGORIES; new and edited ads must use CATEGORIES.
+export const CATEGORIES = ['apartment', 'house', 'villa', 'plot', 'agricultural'];
+export const RETIRED_CATEGORIES = ['farmhouse', 'commercial', 'pg'];
+export const ALL_CATEGORIES = [...CATEGORIES, ...RETIRED_CATEGORIES];
 export const BHK_REQUIRED_CATEGORIES = ['apartment', 'house', 'villa'];
 export const BHK_OPTIONAL_CATEGORIES = ['farmhouse'];
 export const LAND_CATEGORIES = ['plot', 'agricultural']; // no building age / furnishing
@@ -32,8 +36,8 @@ export const AMENITIES = [
 ];
 export const STATUSES = ['active', 'sold', 'inactive'];
 
+export const MIN_IMAGES = 2;
 export const MAX_IMAGES = 10;
 export const MAX_IMAGE_MB = 10;
-// Photos/videos are stored in MongoDB (GridFS). The Atlas free tier holds 512 MB in total,
-// so keep videos small. Change MAX_VIDEO_MB in server/.env (and client/src/data/constants.js).
+// Change MAX_VIDEO_MB in server/.env (and client/src/data/constants.js).
 export const MAX_VIDEO_MB = Number(process.env.MAX_VIDEO_MB) || 30;

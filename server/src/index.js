@@ -6,8 +6,18 @@ import { connectDB } from './config/db.js';
 import { initSocket } from './socket/index.js';
 
 const PORT = Number(process.env.PORT) || 5000;
+const REQUIRED_ENV = ['MONGO_URI', 'JWT_SECRET'];
 
 async function start() {
+  const required = process.env.S3_BUCKET?.trim()
+    ? [...REQUIRED_ENV, 'AWS_REGION', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY'] // photos/videos go to S3
+    : REQUIRED_ENV;
+  const missing = required.filter((key) => !process.env[key]?.trim());
+  if (missing.length) {
+    throw new Error(
+      `Missing ${missing.join(', ')}. Set it in server/.env (local) or in your host's environment settings (Render → Environment).`
+    );
+  }
   await connectDB();
   const app = createApp();
   const server = http.createServer(app);

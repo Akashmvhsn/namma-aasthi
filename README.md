@@ -13,7 +13,7 @@ The theme uses the yellow–red Kannada flag colours, with Kannada labels and ro
 | **Sign-in** | **Mobile number OR email** with the same password |
 | **Admin panel** | Separate login at `/admin/login` and dashboard at `/admin`: overview stats, moderate (hide/unhide/delete) listings, block/unblock/delete users, grant or remove admin. Regular users get "Access denied"; every admin API is checked on the server |
 | **Post property** | Sale / Rent / Lease (ಭೋಗ್ಯ), **max 10 photos + 1 video** (photos are compressed in the browser), map pin, edit, mark sold, hide, delete |
-| **Storage** | Everything in MongoDB: photos and videos are stored with **GridFS** in the same Atlas database and streamed from `/api/media/:id` (with range support for video). No other cloud account is needed |
+| **Storage** | Photos and videos go to **AWS S3** when `S3_BUCKET` is set (recommended, see 3c). Otherwise they're stored in MongoDB **GridFS** in the same Atlas database and streamed from `/api/media/:id` (with range support for video). Each file remembers where it lives, so switching storage never breaks old listings |
 | **Farmers** | Agricultural land and farm houses in **acre / gunta / cent / hectare**, water source, soil, crops, RTC/Pahani, survey no., land conversion status, price per acre |
 | **Filters** | District (all 31) → Taluk (239), **radius around a point** (near me / pick on map / taluk centre), price, property age, site dimension (30×40…), area range in any unit, BHK (1RK…5+BHK), category, Sale/Rent/Lease, facing |
 | **Chat** | Real-time buyer ↔ seller chat per property: typing indicator, read receipts ✓✓, online status, unread badges, Kannada quick replies, toast notifications |
@@ -74,9 +74,9 @@ Browser ──► S3 (or CloudFront)   static React site (client/dist)
    └──────► Render               API + Socket.IO chat + photos/videos ──► MongoDB Atlas
 ```
 
-All data, including photos and videos (GridFS), is in MongoDB, so nothing is lost when Render's free server sleeps and wipes its disk.
+Data lives in MongoDB and photos/videos in S3 (or GridFS), never on Render's disk, so nothing is lost when Render's free server sleeps and wipes it.
 
-> **Storage budget:** the free Atlas cluster holds 512 MB in total. Photos are compressed in the browser (≈0.3–0.6 MB each) and videos are limited to `MAX_VIDEO_MB` (default 30 MB). The admin overview shows current usage.
+> **Storage budget:** without S3, photos and videos count against the free Atlas cluster's 512 MB. Photos are compressed in the browser (≈0.3–0.6 MB each) and videos are limited to `MAX_VIDEO_MB` (default 30 MB). The admin overview shows current usage.
 
 ### 3a. API on Render
 
@@ -109,6 +109,36 @@ All data, including photos and videos (GridFS), is in MongoDB, so nothing is los
 **HTTPS (recommended):** the S3 website address is HTTP only. Browsers mark it "Not secure" and block the **Near me** location button. Put **CloudFront** in front:
 origin = the S3 *website endpoint*, Viewer protocol = *Redirect HTTP to HTTPS*, Default root object = `index.html`, and Error pages: 403 and 404 → `/index.html` with response code 200.
 Then add the `https://xxxx.cloudfront.net` address to `CLIENT_URL` on Render. After each re-upload, create an invalidation for `/index.html`.
+
+### 3c. Photos & videos on S3 (recommended)
+
+S3 costs about $0.025 per GB a month, and photos load straight from S3 even while the free API server is asleep.
+
+1. **Bucket:** S3 → **Create bucket** `namma-aasthi-media`, in the same region as your website bucket (e.g. **ap-southeast-2** Sydney or **ap-south-1** Mumbai; `AWS_REGION` must match it). Use a **separate bucket from the website**: re-uploading the website with `--delete` would erase the photos. Don't put dots in the name. Untick **Block all public access**.
+2. **Bucket → Permissions → Bucket policy** (anyone can view files under `media/`, nothing else):
+   ```json
+   { "Version": "2012-10-17", "Statement": [{ "Sid": "PublicReadMedia", "Effect": "Allow", "Principal": "*",
+     "Action": "s3:GetObject", "Resource": "arn:aws:s3:::namma-aasthi-media/media/*" }] }
+   ```
+3. **An access key that can only use this bucket:** IAM → **Users → Create user** `namma-aasthi-api` (no console access) → **Add permissions → Create inline policy → JSON**:
+   ```json
+   { "Version": "2012-10-17", "Statement": [
+     { "Effect": "Allow", "Action": ["s3:PutObject", "s3:DeleteObject"], "Resource": "arn:aws:s3:::namma-aasthi-media/media/*" },
+     { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::namma-aasthi-media",
+       "Condition": { "StringLike": { "s3:prefix": "media/*" } } }
+   ] }
+   ```
+   Then open the user → **Security credentials → Create access key → Application running outside AWS**, and copy both values (the secret is shown only once).
+4. **Render → Environment:** add `S3_BUCKET` = `namma-aasthi-media`, `AWS_REGION` = the bucket's region (e.g. `ap-southeast-2`), `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, then save (Render redeploys). New photos and videos now go to S3.
+   If the bucket is far from your users (e.g. Sydney for Karnataka), put **CloudFront** in front of it first and set `S3_PUBLIC_URL=https://xxxx.cloudfront.net`, so photos are cached in India. Do this before uploading or moving photos: each photo's address is saved when it's uploaded.
+5. **Move existing photos and videos:** put the same four values in `server/.env` on your computer, then:
+   ```bash
+   cd server
+   npm run migrate-uploads -- --dry-run   # shows what will move
+   npm run migrate-uploads                # moves them to S3 and frees the space in MongoDB
+   ```
+
+The admin overview's **Photos & videos** tile shows S3 usage. To serve photos through CloudFront or your own domain, set `S3_PUBLIC_URL` (applies to new uploads).
 
 **Updating:** API → push to GitHub (Render redeploys automatically). Website → build again and re-upload (step 6).
 

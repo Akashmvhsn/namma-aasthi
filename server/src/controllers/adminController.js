@@ -4,7 +4,7 @@ import Property from '../models/Property.js';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
 import { ApiError, asyncHandler, escapeRegex } from '../utils/http.js';
-import { removeUploadedFiles } from '../utils/files.js';
+import { removeUploadedFiles, mediaStore, s3Usage } from '../utils/files.js';
 import { disconnectUser } from '../services/chatService.js';
 import { STATUSES } from '../data/constants.js';
 
@@ -43,11 +43,14 @@ export const stats = asyncHandler(async (_req, res) => {
   const status = Object.fromEntries(byStatus.map((s) => [s._id, s.count]));
   const toList = (rows) => rows.map((r) => ({ key: r._id || 'unknown', count: r.count }));
 
-  // Storage: photos/videos live in GridFS inside the same database (Atlas free tier = 512 MB total)
+  // Storage: photos/videos in AWS S3 (when configured) and/or GridFS inside the database (Atlas free tier = 512 MB total)
   const db = mongoose.connection.db;
-  const [media] = await db.collection('media.files')
-    .aggregate([{ $group: { _id: null, files: { $sum: 1 }, bytes: { $sum: '$length' } } }])
-    .toArray();
+  const [[media], s3] = await Promise.all([
+    db.collection('media.files')
+      .aggregate([{ $group: { _id: null, files: { $sum: 1 }, bytes: { $sum: '$length' } } }])
+      .toArray(),
+    s3Usage(),
+  ]);
   let dbBytes = null;
   try {
     const s = await db.stats();
@@ -57,7 +60,7 @@ export const stats = asyncHandler(async (_req, res) => {
   }
 
   res.json({
-    storage: { mediaFiles: media?.files || 0, mediaBytes: media?.bytes || 0, dbBytes },
+    storage: { mediaStore: mediaStore(), mediaFiles: media?.files || 0, mediaBytes: media?.bytes || 0, s3, dbBytes },
     users: { total: users, admins, blocked, newThisWeek: newUsers },
     listings: {
       total: (status.active || 0) + (status.sold || 0) + (status.inactive || 0),

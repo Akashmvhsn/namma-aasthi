@@ -3,7 +3,7 @@ import User from '../models/User.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
 
 const secret = () => {
-  if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not set in server/.env');
+  if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not set (server/.env locally, or the host environment settings)');
   return process.env.JWT_SECRET;
 };
 

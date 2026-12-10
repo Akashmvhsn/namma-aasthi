@@ -23,7 +23,7 @@ const CROPS = ['Coconut, arecanut', 'Paddy, sugarcane', 'Ragi, maize', 'Coffee, 
 function makeListing(owner) {
   const d = pick(DISTRICTS);
   const taluk = pick(d.taluks);
-  const category = pick(['apartment', 'apartment', 'house', 'house', 'villa', 'plot', 'plot', 'agricultural', 'agricultural', 'farmhouse', 'commercial', 'pg']);
+  const category = pick(['apartment', 'apartment', 'house', 'house', 'villa', 'plot', 'plot', 'agricultural', 'agricultural', 'agricultural']);
   const listingType = ['agricultural', 'plot'].includes(category) ? pick(['sale', 'sale', 'lease']) : pick(['sale', 'rent', 'lease']);
   const base = {
     owner,
@@ -54,7 +54,6 @@ function makeListing(owner) {
         electricity: Math.random() > 0.4,
         surveyNumber: `${between(10, 400)}/${between(1, 9)}`,
         rtcAvailable: true,
-        landConversion: 'agricultural',
       },
     };
   }
@@ -70,14 +69,14 @@ function makeListing(owner) {
       facing: pick(['east', 'north', 'west', 'south']),
     };
   }
-  const bhk = category === 'pg' || category === 'commercial' ? undefined : pick(['1rk', '1bhk', '2bhk', '2bhk', '3bhk', '4bhk', '5bhk+']);
+  const bhk = pick(['1rk', '1bhk', '2bhk', '2bhk', '3bhk', '4bhk', '5bhk+']);
   const sqft = bhk ? { '1rk': 350, '1bhk': 600, '2bhk': 1050, '3bhk': 1500, '4bhk': 2200, '5bhk+': 3200 }[bhk] + between(-80, 200) : between(300, 2500);
   const priceFor = { sale: sqft * between(3500, 9500), rent: between(6, 60) * 1000, lease: between(5, 30) * 100000 }[listingType];
   const label = bhk ? bhk.toUpperCase().replace('BHK+', ' BHK+').replace('BHK', ' BHK').replace('RK', ' RK') : '';
   return {
     ...base,
     bhk,
-    title: `${label} ${{ apartment: 'apartment', house: 'independent house', villa: 'villa', farmhouse: 'farm house', commercial: 'commercial shop', pg: 'PG rooms' }[category]} for ${listingType} in ${base.location.locality}`.trim(),
+    title: `${label} ${{ apartment: 'apartment', house: 'independent house', villa: 'villa' }[category]} for ${listingType} in ${base.location.locality}`.trim(),
     description: `Spacious and well ventilated property in ${base.location.locality}, ${taluk}. Close to schools, hospitals and bus stand. Cauvery/borewell water, 24x7 security. Sample listing for testing.`,
     price: priceFor,
     deposit: listingType === 'rent' ? priceFor * 6 : undefined,

@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import {
-  LISTING_TYPES, CATEGORIES, BHK_TYPES, AREA_UNITS, FURNISHING, FACING, CONSTRUCTION_STATUS,
+  LISTING_TYPES, ALL_CATEGORIES, BHK_TYPES, AREA_UNITS, FURNISHING, FACING, CONSTRUCTION_STATUS,
   WATER_SOURCES, SOIL_TYPES, LAND_CONVERSION, AMENITIES, STATUSES, MAX_IMAGES,
 } from '../data/constants.js';
 
@@ -14,9 +14,9 @@ const mediaSchema = new Schema(
 const propertySchema = new Schema(
   {
     title: { type: String, required: true, trim: true, maxlength: 120 },
-    description: { type: String, required: true, maxlength: 5000 },
+    description: { type: String, default: '', maxlength: 5000 },
     listingType: { type: String, enum: LISTING_TYPES, required: true },
-    category: { type: String, enum: CATEGORIES, required: true },
+    category: { type: String, enum: ALL_CATEGORIES, required: true },
     bhk: { type: String, enum: BHK_TYPES },
 
     price: { type: Number, required: true, min: 0 },
@@ -68,6 +68,8 @@ const propertySchema = new Schema(
       type: { type: String, enum: ['Point'], default: 'Point' },
       coordinates: { type: [Number], required: true },
     },
+    // true when the owner didn't pin the map: geo is then the taluk / district centre
+    geoApprox: { type: Boolean, default: false },
 
     images: {
       type: [mediaSchema],

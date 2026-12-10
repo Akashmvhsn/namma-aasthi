@@ -1,6 +1,6 @@
 import { DISTRICT_MAP, KARNATAKA_BOUNDS } from '../data/karnataka.js';
 import {
-  LISTING_TYPES, CATEGORIES, BHK_TYPES, BHK_REQUIRED_CATEGORIES, BHK_OPTIONAL_CATEGORIES,
+  LISTING_TYPES, CATEGORIES, RETIRED_CATEGORIES, BHK_TYPES, BHK_REQUIRED_CATEGORIES, BHK_OPTIONAL_CATEGORIES,
   LAND_CATEGORIES, FARM_CATEGORIES, AREA_UNITS, FURNISHING, FACING, CONSTRUCTION_STATUS,
   WATER_SOURCES, SOIL_TYPES, LAND_CONVERSION, AMENITIES,
 } from '../data/constants.js';
@@ -25,21 +25,22 @@ export const normalisePhone = (raw) => {
  * Validates and cleans the property payload sent by the client.
  * Returns an object containing every editable key (undefined = unset) so it can be
  * Object.assign-ed onto an existing document on update.
+ * `currentCategory`: when editing, a listing may keep a retired category it already has.
  */
-export function parsePropertyInput(raw = {}) {
+export function parsePropertyInput(raw = {}, { currentCategory } = {}) {
   const errors = [];
   const d = {};
 
   d.title = str(raw.title, 120);
   if (d.title.length < 5) errors.push('Title must be at least 5 characters');
 
-  d.description = str(raw.description, 5000);
-  if (d.description.length < 20) errors.push('Description must be at least 20 characters');
+  d.description = str(raw.description, 5000); // optional
 
   d.listingType = oneOf(raw.listingType, LISTING_TYPES);
   if (!d.listingType) errors.push('Choose Sale, Rent or Lease');
 
-  d.category = oneOf(raw.category, CATEGORIES);
+  d.category = oneOf(raw.category, CATEGORIES)
+    || (raw.category && raw.category === currentCategory && RETIRED_CATEGORIES.includes(raw.category) ? raw.category : undefined);
   if (!d.category) errors.push('Choose a property type');
 
   const isLand = LAND_CATEGORIES.includes(d.category);
@@ -120,13 +121,22 @@ export function parsePropertyInput(raw = {}) {
     pincode: pincode || undefined,
   };
 
+  // Map pin is optional. Without one, use the approximate point the client sent (taluk centre),
+  // or the district headquarters, and mark it approximate so the listing page says so.
   const lat = num(raw.geo?.lat);
   const lng = num(raw.geo?.lng);
   const b = KARNATAKA_BOUNDS;
-  if (!(lat >= b.minLat && lat <= b.maxLat && lng >= b.minLng && lng <= b.maxLng)) {
-    errors.push('Pin the property location on the map (inside Karnataka)');
+  const hasPoint = lat !== undefined && lng !== undefined;
+  if (hasPoint && !(lat >= b.minLat && lat <= b.maxLat && lng >= b.minLng && lng <= b.maxLng)) {
+    errors.push('The map pin must be inside Karnataka');
   }
-  d.geo = { type: 'Point', coordinates: [lng, lat] };
+  if (hasPoint) {
+    d.geo = { type: 'Point', coordinates: [lng, lat] };
+    d.geoApprox = bool(raw.geoApprox);
+  } else {
+    d.geo = district ? { type: 'Point', coordinates: [district.lng, district.lat] } : undefined;
+    d.geoApprox = true;
+  }
 
   if (raw.contactPhone) {
     const phone = normalisePhone(raw.contactPhone);
