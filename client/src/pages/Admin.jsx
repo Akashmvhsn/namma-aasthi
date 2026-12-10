@@ -162,6 +162,16 @@ export default function AdminPanel() {
 
 const mb = (bytes) => `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 const FREE_TIER_BYTES = 512 * 1024 * 1024;
+const count = (n) => n.toLocaleString('en-IN');
+
+/** The "Photos & videos" tile: AWS S3 when configured (plus any older files still in MongoDB), else MongoDB. */
+function mediaTile(st) {
+  const inMongo = `${count(st.mediaFiles)} files, stored in MongoDB`;
+  if (st.mediaStore !== 's3') return { display: mb(st.mediaBytes), note: inMongo };
+  const older = st.mediaFiles ? ` · ${count(st.mediaFiles)} older files (${mb(st.mediaBytes)}) still in MongoDB` : '';
+  if (!st.s3) return { display: 'AWS S3', note: `Size unavailable (allow s3:ListBucket)${older}` };
+  return { display: mb(st.s3.bytes), note: `${count(st.s3.files)}${st.s3.partial ? '+' : ''} files in AWS S3${older}` };
+}
 
 function StatTile({ label, kn, value, display, note, delta, deltaLabel, onClick }) {
   const Tag = onClick ? 'button' : 'div';
@@ -234,8 +244,7 @@ function Overview({ onOpen }) {
         <StatTile
           label="Photos & videos"
           kn="ಮಾಧ್ಯಮ ಸಂಗ್ರಹ"
-          display={mb(s.storage.mediaBytes)}
-          note={`${s.storage.mediaFiles.toLocaleString('en-IN')} files, stored in MongoDB`}
+          {...mediaTile(s.storage)}
         />
         {s.storage.dbBytes != null && (
           <StatTile

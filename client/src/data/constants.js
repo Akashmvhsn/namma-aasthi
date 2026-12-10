@@ -8,12 +8,16 @@ export const LISTING_TYPES = [
   { value: 'lease', en: 'Lease', kn: 'ಭೋಗ್ಯ', buyLabel: 'Lease', buyKn: 'ಭೋಗ್ಯ' },
 ];
 
+// Categories people can post and search
 export const CATEGORIES = [
   { value: 'apartment', en: 'Apartment / Flat', kn: 'ಫ್ಲಾಟ್', icon: FaBuilding },
   { value: 'house', en: 'Independent House', kn: 'ಸ್ವತಂತ್ರ ಮನೆ', icon: FaHome },
   { value: 'villa', en: 'Villa', kn: 'ವಿಲ್ಲಾ', icon: FaHouseUser },
   { value: 'plot', en: 'Site / Plot', kn: 'ನಿವೇಶನ', icon: FaVectorSquare },
   { value: 'agricultural', en: 'Agricultural Land', kn: 'ಕೃಷಿ ಭೂಮಿ', icon: FaTractor },
+];
+// No longer offered; kept only so older listings still show a label
+const RETIRED_CATEGORIES = [
   { value: 'farmhouse', en: 'Farm House', kn: 'ತೋಟದ ಮನೆ', icon: FaWarehouse },
   { value: 'commercial', en: 'Commercial / Shop', kn: 'ವಾಣಿಜ್ಯ', icon: FaStore },
   { value: 'pg', en: 'PG / Hostel', kn: 'ಪಿಜಿ / ವಸತಿ', icon: FaBed },
@@ -120,13 +124,14 @@ export const SORTS = [
   { value: 'nearest', en: 'Nearest (radius search)' },
 ];
 
+export const MIN_IMAGES = 2;
 export const MAX_IMAGES = 10;
 export const MAX_IMAGE_MB = 10;
-export const MAX_VIDEO_MB = 30; // keep in sync with MAX_VIDEO_MB in server/.env
+export const MAX_VIDEO_MB = 15; // keep in sync with MAX_VIDEO_MB in server/.env
 
 const byValue = (list) => Object.fromEntries(list.map((x) => [x.value, x]));
 export const LISTING_MAP = byValue(LISTING_TYPES);
-export const CATEGORY_MAP = byValue(CATEGORIES);
+export const CATEGORY_MAP = byValue([...CATEGORIES, ...RETIRED_CATEGORIES]);
 export const BHK_MAP = byValue(BHK_TYPES);
 export const AREA_UNIT_MAP = byValue(AREA_UNITS);
 export const FACING_MAP = byValue(FACING);

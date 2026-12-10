@@ -16,7 +16,7 @@ import QuoteBanner from '../components/QuoteBanner.jsx';
 import { pinIcon, TILE_ATTR, TILE_URL } from '../components/LocationPicker.jsx';
 import { Avatar, EmptyState, Loader } from '../components/Common.jsx';
 import {
-  AMENITY_MAP, CATEGORY_MAP, CONVERSION_MAP, FACING_MAP, FURNISHING_MAP, SOIL_MAP, WATER_MAP, FARM_CATEGORIES,
+  AMENITY_MAP, CATEGORY_MAP, FACING_MAP, FURNISHING_MAP, SOIL_MAP, WATER_MAP, FARM_CATEGORIES,
 } from '../data/constants.js';
 import {
   acreGunta, bhkLabel, formatArea, formatPrice, pricePerUnit, priceSuffix, timeAgo,
@@ -207,33 +207,47 @@ export default function PropertyDetail() {
                 <Fact icon={FaBolt} label="Electricity" kn="ವಿದ್ಯುತ್" value={yesNo(p.farm.electricity)} />
                 <Fact icon={FaFileAlt} label="RTC / Pahani" kn="ಪಹಣಿ" value={p.farm.rtcAvailable ? 'Available · ಲಭ್ಯ' : null} />
                 <Fact icon={FaHashtag} label="Survey no." kn="ಸರ್ವೆ ನಂ." value={p.farm.surveyNumber} />
-                <Fact icon={FaFileAlt} label="Land status" kn="ಭೂ ಸ್ಥಿತಿ" value={CONVERSION_MAP[p.farm.landConversion]?.en} />
               </div>
             </div>
           )}
 
-          <div className="card">
-            <h2 className="card-title">Description <small className="kn">ವಿವರಣೆ</small></h2>
-            <p className="description">{p.description}</p>
-            {p.amenities?.length > 0 && (
-              <>
-                <h3 className="card-sub">Amenities <small className="kn">ಸೌಲಭ್ಯಗಳು</small></h3>
-                <div className="chips">
-                  {p.amenities.map((a) => <span key={a} className="chip static"><FaCheckCircle /> {AMENITY_MAP[a]?.en || a}</span>)}
-                </div>
-              </>
-            )}
-          </div>
+          {(p.description?.trim() || p.amenities?.length > 0) && (
+            <div className="card">
+              {p.description?.trim() && (
+                <>
+                  <h2 className="card-title">Description <small className="kn">ವಿವರಣೆ</small></h2>
+                  <p className="description">{p.description}</p>
+                </>
+              )}
+              {p.amenities?.length > 0 && (
+                <>
+                  <h3 className="card-sub">Amenities <small className="kn">ಸೌಲಭ್ಯಗಳು</small></h3>
+                  <div className="chips">
+                    {p.amenities.map((a) => <span key={a} className="chip static"><FaCheckCircle /> {AMENITY_MAP[a]?.en || a}</span>)}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           {lat != null && (
             <div className="card">
               <h2 className="card-title">Location <small className="kn">ಸ್ಥಳ</small></h2>
               {p.location.address && <p className="muted">{p.location.address}</p>}
+              {p.geoApprox && (
+                <p className="help">
+                  Approximate area: {p.location.taluk} taluk. The owner hasn’t pinned the exact spot, so ask them in chat.
+                </p>
+              )}
               <div className="detail-map">
-                <MapContainer center={[lat, lng]} zoom={14} scrollWheelZoom={false} style={{ height: '100%' }}>
+                <MapContainer center={[lat, lng]} zoom={p.geoApprox ? 11 : 14} scrollWheelZoom={false} style={{ height: '100%' }}>
                   <TileLayer url={TILE_URL} attribution={TILE_ATTR} />
-                  <Marker position={[lat, lng]} icon={pinIcon} />
-                  <Circle center={[lat, lng]} radius={300} pathOptions={{ color: '#D7261E', weight: 1, fillColor: '#FFC72C', fillOpacity: 0.2 }} />
+                  {!p.geoApprox && <Marker position={[lat, lng]} icon={pinIcon} />}
+                  <Circle
+                    center={[lat, lng]}
+                    radius={p.geoApprox ? 4000 : 300}
+                    pathOptions={{ color: '#D7261E', weight: 1, fillColor: '#FFC72C', fillOpacity: 0.2 }}
+                  />
                 </MapContainer>
               </div>
               <a className="btn btn-outline btn-sm" href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`} target="_blank" rel="noreferrer">

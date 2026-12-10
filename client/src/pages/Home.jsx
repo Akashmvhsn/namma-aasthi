@@ -9,18 +9,17 @@ import { CATEGORIES, LISTING_TYPES } from '../data/constants.js';
 import PropertyCard from '../components/PropertyCard.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
 import KarnatakaFlag from '../components/KarnatakaFlag.jsx';
+import HeroIllustration from '../components/HeroIllustration.jsx';
 import { EmptyState, Loader } from '../components/Common.jsx';
 
 export default function Home() {
   const navigate = useNavigate();
-  const { districts, getDistrict } = useLocations();
+  const { districts } = useLocations();
   const [tab, setTab] = useState('sale');
   const [district, setDistrict] = useState('');
-  const [taluk, setTaluk] = useState('');
-  const [q, setQ] = useState('');
   const [latest, setLatest] = useState(null);
   const [farms, setFarms] = useState([]);
-  const [stats, setStats] = useState({ total: 0, byDistrict: {}, byCategory: {} });
+  const [stats, setStats] = useState({ total: 0, byCategory: {} });
   const [locating, setLocating] = useState(false);
 
   useEffect(() => {
@@ -33,8 +32,6 @@ export default function Home() {
     e.preventDefault();
     const p = new URLSearchParams({ listingType: tab });
     if (district) p.set('district', district);
-    if (taluk) p.set('taluk', taluk);
-    if (q.trim()) p.set('q', q.trim());
     navigate(`/properties?${p}`);
   };
 
@@ -53,8 +50,6 @@ export default function Home() {
     }
   };
 
-  const d = getDistrict(district);
-
   return (
     <div className="home">
       <section className="hero">
@@ -64,9 +59,12 @@ export default function Home() {
             <span className="hero-chip"><KarnatakaFlag width={22} /> <span className="kn">ನಮಸ್ಕಾರ!</span> Welcome to Karnataka’s property bazaar</span>
             <h1 className="kn">ನಿಮ್ಮ ಕನಸಿನ ಮನೆ, <span className="hl">ನಮ್ಮ ಕರುನಾಡಿನಲ್ಲಿ</span></h1>
             <p className="hero-sub">
-              Buy, sell, rent &amp; lease homes, sites and farm land across all <b>31 districts</b> of Karnataka — directly
-              from owners. Chat instantly, no brokers needed.
+              Karnataka’s own property market: homes, sites &amp; farm land, <b>straight from owners</b>.
             </p>
+
+            <div className="hero-visual">
+              <HeroIllustration />
+            </div>
 
             <form className="search-card" onSubmit={search}>
               <div className="search-tabs" role="tablist">
@@ -76,33 +74,22 @@ export default function Home() {
                   </button>
                 ))}
               </div>
-              <div className="search-fields">
-                <label>
+              <div className="search-row">
+                <label className="search-district">
                   <span>District <small className="kn">ಜಿಲ್ಲೆ</small></span>
-                  <select className="input" value={district} onChange={(e) => { setDistrict(e.target.value); setTaluk(''); }}>
+                  <select className="input" value={district} onChange={(e) => setDistrict(e.target.value)}>
                     <option value="">All districts</option>
                     {districts.map((x) => <option key={x.name} value={x.name}>{x.name} · {x.kn}</option>)}
                   </select>
                 </label>
-                <label>
-                  <span>Taluk <small className="kn">ತಾಲ್ಲೂಕು</small></span>
-                  <select className="input" value={taluk} disabled={!d} onChange={(e) => setTaluk(e.target.value)}>
-                    <option value="">{d ? 'All taluks' : 'Select district'}</option>
-                    {d?.taluks.map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                </label>
-                <label className="search-q">
-                  <span>Locality / keyword <small className="kn">ಸ್ಥಳ</small></span>
-                  <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. Jayanagar, 30x40, coconut farm" />
-                </label>
-              </div>
-              <div className="search-actions">
-                <button type="button" className="btn btn-outline" onClick={nearMe} disabled={locating}>
-                  <FaCrosshairs /> {locating ? 'Locating…' : 'Near me · ನನ್ನ ಹತ್ತಿರ'}
-                </button>
-                <button type="submit" className="btn btn-primary btn-lg">
-                  <FaSearch /> Search · <span className="kn">ಹುಡುಕಿ</span>
-                </button>
+                <div className="search-actions">
+                  <button type="button" className="btn btn-outline" onClick={nearMe} disabled={locating}>
+                    <FaCrosshairs /> {locating ? 'Locating…' : 'Near me · ನನ್ನ ಹತ್ತಿರ'}
+                  </button>
+                  <button type="submit" className="btn btn-primary btn-lg">
+                    <FaSearch /> Search · <span className="kn">ಹುಡುಕಿ</span>
+                  </button>
+                </div>
               </div>
             </form>
             <p className="hero-stats">
@@ -128,11 +115,13 @@ export default function Home() {
         </div>
         <div className="cat-grid">
           {CATEGORIES.map(({ value, en, kn, icon: Icon }) => (
-            <Link key={value} to={`/properties?category=${value}`} className="cat-card">
+            <Link key={value} to={`/properties?category=${value}`} className={`cat-card cat-${value}`}>
               <span className="cat-icon"><Icon /></span>
-              <strong>{en}</strong>
-              <span className="kn">{kn}</span>
-              {stats.byCategory?.[value] ? <em>{stats.byCategory[value]} ads</em> : null}
+              <span className="cat-text">
+                <strong>{en}</strong>
+                <span className="kn">{kn}</span>
+                {stats.byCategory?.[value] ? <em>{stats.byCategory[value]} ads</em> : null}
+              </span>
             </Link>
           ))}
         </div>
@@ -180,21 +169,6 @@ export default function Home() {
 
       <section className="quote-strip-wrap">
         <div className="container"><QuoteBanner variant="strip" /></div>
-      </section>
-
-      <section className="container section">
-        <div className="section-head">
-          <h2>Explore all 31 districts <small className="kn">ಜಿಲ್ಲೆಗಳ ಪ್ರಕಾರ</small></h2>
-        </div>
-        <div className="district-grid">
-          {districts.map((x) => (
-            <Link key={x.name} to={`/properties?district=${encodeURIComponent(x.name)}`} className="district-chip">
-              <span className="kn">{x.kn}</span>
-              <small>{x.name}</small>
-              <em>{stats.byDistrict?.[x.name] || 0}</em>
-            </Link>
-          ))}
-        </div>
       </section>
 
       <section className="container section">
