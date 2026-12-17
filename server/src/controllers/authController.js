@@ -3,6 +3,8 @@ import { signToken, BLOCKED_MESSAGE } from '../middleware/auth.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
 import { normalisePhone } from '../utils/propertyInput.js';
 import { DISTRICT_MAP } from '../data/karnataka.js';
+import { ACCOUNT_TYPES, USER_POST_LIMIT } from '../data/constants.js';
+import { countAvailableAds } from '../services/postingService.js';
 
 const EMAIL_RX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -19,7 +21,7 @@ export function identify(raw) {
 }
 
 /**
- * POST /api/auth/register { name, phone (required), email? (optional), password }
+ * POST /api/auth/register { name, phone (required), email? (optional), password, accountType? ('user' | 'agent') }
  * The same password works for login with either the phone number or the email.
  */
 export const register = asyncHandler(async (req, res) => {
@@ -27,7 +29,9 @@ export const register = asyncHandler(async (req, res) => {
   const phone = normalisePhone(req.body.phone);
   const email = String(req.body.email || '').trim().toLowerCase() || undefined;
   const password = String(req.body.password || '');
+  const accountType = req.body.accountType || 'user';
 
+  if (!ACCOUNT_TYPES.includes(accountType)) throw new ApiError(400, 'Choose a User or an Agent account');
   if (name.length < 2) throw new ApiError(400, 'Please enter your name');
   if (!phone) throw new ApiError(400, 'A valid 10-digit mobile number is required');
   if (email && !EMAIL_RX.test(email)) throw new ApiError(400, 'Please enter a valid email address (or leave it empty)');
@@ -39,7 +43,7 @@ export const register = asyncHandler(async (req, res) => {
   if (email && (await User.exists({ email }))) {
     throw new ApiError(409, 'This email is already registered. Please login.');
   }
-  const user = await User.create({ name, phone, email, password });
+  const user = await User.create({ name, phone, email, password, accountType });
   authResponse(res, user, 201);
 });
 
@@ -74,10 +78,10 @@ export const me = asyncHandler(async (req, res) => {
   res.json({ user: req.user.toJSON() });
 });
 
-/** PUT /api/auth/me { name?, phone?, email?, district?, currentPassword?, newPassword? } */
+/** PUT /api/auth/me { name?, phone?, email?, district?, accountType?, currentPassword?, newPassword? } */
 export const updateMe = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id).select('+password');
-  const { name, phone, email, district, currentPassword, newPassword } = req.body;
+  const { name, phone, email, district, accountType, currentPassword, newPassword } = req.body;
 
   if (name !== undefined) {
     const n = String(name).trim();
@@ -109,6 +113,17 @@ export const updateMe = asyncHandler(async (req, res) => {
   if (!user.phone && !user.email) throw new ApiError(400, 'Keep at least a mobile number or an email');
 
   if (district !== undefined) user.district = DISTRICT_MAP.has(district) ? district : undefined;
+
+  if (accountType !== undefined && accountType !== user.accountType) {
+    if (!ACCOUNT_TYPES.includes(accountType)) throw new ApiError(400, 'Choose a User or an Agent account');
+    if (accountType === 'user' && user.role !== 'admin') {
+      const available = await countAvailableAds(user._id);
+      if (available > USER_POST_LIMIT) {
+        throw new ApiError(400, `A user account can have ${USER_POST_LIMIT} available ads and you have ${available}. Mark some as sold or delete them first.`);
+      }
+    }
+    user.accountType = accountType;
+  }
 
   if (newPassword) {
     if (String(newPassword).length < 6) throw new ApiError(400, 'New password must be at least 6 characters');

@@ -5,23 +5,25 @@ import { FaArrowLeft, FaCheck, FaCheckDouble, FaPaperPlane } from 'react-icons/f
 import api, { errMsg, mediaUrl } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
+import { useLang } from '../context/LangContext.jsx';
 import { Avatar, EmptyState, Loader } from '../components/Common.jsx';
 import KarnatakaFlag from '../components/KarnatakaFlag.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
 import { PlaceholderArt } from '../components/PropertyCard.jsx';
 import { formatDay, formatPrice, formatTime, priceSuffix, timeAgo } from '../utils/format.js';
 
+// Sent as "Kannada (English)", or English only when the site is switched to English.
 const BUYER_QUICK = [
-  'ನಮಸ್ಕಾರ! ಈ ಆಸ್ತಿ ಇನ್ನೂ ಲಭ್ಯವಿದೆಯೇ? (Is it still available?)',
-  'ಅಂತಿಮ ಬೆಲೆ ಎಷ್ಟು? (What is your final price?)',
-  'ನಾನು ಆಸ್ತಿ ನೋಡಲು ಬರಬಹುದೇ? (Can I come for a visit?)',
-  'ದಾಖಲೆಗಳು (ಖಾತಾ / ಪಹಣಿ) ಸರಿಯಾಗಿವೆಯೇ? (Are the documents clear?)',
+  ['ನಮಸ್ಕಾರ! ಈ ಆಸ್ತಿ ಇನ್ನೂ ಲಭ್ಯವಿದೆಯೇ?', 'Hello! Is it still available?'],
+  ['ಅಂತಿಮ ಬೆಲೆ ಎಷ್ಟು?', 'What is your final price?'],
+  ['ನಾನು ಆಸ್ತಿ ನೋಡಲು ಬರಬಹುದೇ?', 'Can I come for a visit?'],
+  ['ದಾಖಲೆಗಳು (ಖಾತಾ / ಪಹಣಿ) ಸರಿಯಾಗಿವೆಯೇ?', 'Are the documents (Khata / Pahani) clear?'],
 ];
 const SELLER_QUICK = [
-  'ನಮಸ್ಕಾರ! ಹೌದು, ಲಭ್ಯವಿದೆ. (Yes, it is available.)',
-  'ನೀವು ಯಾವಾಗ ನೋಡಲು ಬರುತ್ತೀರಿ? (When would you like to visit?)',
-  'ದಯವಿಟ್ಟು ನನಗೆ ಕರೆ ಮಾಡಿ. (Please call me.)',
-  'ಬೆಲೆ ಸ್ವಲ್ಪ ಚೌಕಾಸಿ ಮಾಡಬಹುದು. (Price is slightly negotiable.)',
+  ['ನಮಸ್ಕಾರ! ಹೌದು, ಲಭ್ಯವಿದೆ.', 'Hello! Yes, it is available.'],
+  ['ನೀವು ಯಾವಾಗ ನೋಡಲು ಬರುತ್ತೀರಿ?', 'When would you like to visit?'],
+  ['ದಯವಿಟ್ಟು ನನಗೆ ಕರೆ ಮಾಡಿ.', 'Please call me.'],
+  ['ಬೆಲೆ ಸ್ವಲ್ಪ ಚೌಕಾಸಿ ಮಾಡಬಹುದು.', 'Price is slightly negotiable.'],
 ];
 
 export default function Chat() {
@@ -29,6 +31,7 @@ export default function Chat() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { socket, connected, online, queryPresence, setActiveConversation, refreshUnread } = useSocket();
+  const { isEn, tr } = useLang();
   const myId = String(user._id);
 
   const [convos, setConvos] = useState(null);
@@ -228,7 +231,7 @@ export default function Chat() {
 
   const other = active?.otherUser;
   const otherOnline = other && online.has(String(other._id));
-  const quick = active?.role === 'seller' ? SELLER_QUICK : BUYER_QUICK;
+  const quick = (active?.role === 'seller' ? SELLER_QUICK : BUYER_QUICK).map(([kn, en]) => (isEn ? en : `${kn} (${en})`));
   const prop = active?.property;
 
   return (
@@ -271,7 +274,7 @@ export default function Chat() {
                       <span className="chat-item-last">
                         {c.lastMessage?.text
                           ? `${String(c.lastMessage.sender) === myId ? 'You: ' : ''}${c.lastMessage.text}`
-                          : <i className="muted">Say ನಮಸ್ಕಾರ 🙏</i>}
+                          : <i className="muted">Say {tr('hello', 'ನಮಸ್ಕಾರ')} 🙏</i>}
                       </span>
                     </span>
                     {c.unreadCount > 0 && <span className="count-badge">{c.unreadCount}</span>}
@@ -302,7 +305,7 @@ export default function Chat() {
               <div className="chat-head-who">
                 <strong>{other?.name}</strong>
                 <small className={otherOnline ? 'text-green' : 'muted'}>
-                  {typing ? 'typing… ಟೈಪ್ ಮಾಡುತ್ತಿದ್ದಾರೆ' : otherOnline ? '● Online' : other?.lastSeen ? `Last seen ${timeAgo(other.lastSeen)}` : 'Offline'}
+                  {typing ? tr('typing…', 'typing… ಟೈಪ್ ಮಾಡುತ್ತಿದ್ದಾರೆ') : otherOnline ? '● Online' : other?.lastSeen ? `Last seen ${timeAgo(other.lastSeen)}` : 'Offline'}
                 </small>
               </div>
               {prop ? (
@@ -325,7 +328,7 @@ export default function Chat() {
               )}
               {messages.length === 0 && !loadingMsgs && (
                 <div className="chat-hint">
-                  <p className="kn">ನಮಸ್ಕಾರ 🙏 ಸಂಭಾಷಣೆ ಪ್ರಾರಂಭಿಸಿ</p>
+                  <p>{tr('Hello 🙏 Start the conversation', <span className="kn">ನಮಸ್ಕಾರ 🙏 ಸಂಭಾಷಣೆ ಪ್ರಾರಂಭಿಸಿ</span>)}</p>
                   <p className="muted">Start the conversation — pick a quick message below or type your own.</p>
                 </div>
               )}
@@ -369,7 +372,7 @@ export default function Chat() {
                     send();
                   }
                 }}
-                placeholder="Type a message…  ಸಂದೇಶ ಬರೆಯಿರಿ"
+                placeholder={tr('Type a message…', 'Type a message…  ಸಂದೇಶ ಬರೆಯಿರಿ')}
                 aria-label="Message"
               />
               <button type="submit" className="btn btn-primary btn-icon send-btn" disabled={!text.trim() || sending} aria-label="Send">

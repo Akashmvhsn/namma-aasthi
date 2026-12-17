@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
 import Property from '../models/Property.js';
+import User from '../models/User.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
 import { getConversationForUser, markRead, sendMessage } from '../services/chatService.js';
 
@@ -28,6 +29,10 @@ export const startConversation = asyncHandler(async (req, res) => {
   const property = await Property.findById(propertyId).select('owner status adminHidden ownerBlocked');
   if (!property || property.adminHidden || property.ownerBlocked) throw new ApiError(404, 'Property not found');
   if (property.owner.equals(req.user._id)) throw new ApiError(400, 'This is your own ad');
+
+  if (await User.exists({ _id: property.owner, role: 'admin' })) {
+    throw new ApiError(403, 'Chat is not available for this ad. Please call the number shown on it.');
+  }
 
   const key = { property: property._id, buyer: req.user._id };
   let convo = await Conversation.findOne(key);

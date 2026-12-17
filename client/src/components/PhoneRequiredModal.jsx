@@ -2,6 +2,7 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext.jsx';
 import { errMsg } from '../api/client.js';
+import { useLang } from '../context/LangContext.jsx';
 
 /**
  * Mobile number is mandatory. New sign-ups always have one; this catches any older account
@@ -9,6 +10,7 @@ import { errMsg } from '../api/client.js';
  */
 export default function PhoneRequiredModal() {
   const { user, isAdmin, updateProfile, logout } = useAuth();
+  const { bi } = useLang();
   const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState(false);
   if (!user || user.phone || isAdmin) return null;
@@ -22,7 +24,7 @@ export default function PhoneRequiredModal() {
     setBusy(true);
     try {
       await updateProfile({ phone });
-      toast.success('Mobile number saved · ಧನ್ಯವಾದಗಳು');
+      toast.success(bi('Mobile number saved', 'ಧನ್ಯವಾದಗಳು'));
     } catch (err) {
       toast.error(errMsg(err));
     } finally {
@@ -43,7 +45,7 @@ export default function PhoneRequiredModal() {
           </div>
           <div className="modal-actions">
             <button type="button" className="btn btn-ghost" onClick={logout}>Logout</button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>Save · ಉಳಿಸಿ</button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>{bi('Save', 'ಉಳಿಸಿ')}</button>
           </div>
         </div>
       </form>

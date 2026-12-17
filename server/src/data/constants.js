@@ -36,6 +36,10 @@ export const AMENITIES = [
 ];
 export const STATUSES = ['active', 'sold', 'inactive'];
 
+// Two kinds of public account. "user" (owner) may have USER_POST_LIMIT available ads at a time; "agent" has no limit.
+export const ACCOUNT_TYPES = ['user', 'agent'];
+export const USER_POST_LIMIT = 3;
+
 export const MIN_IMAGES = 2;
 export const MAX_IMAGES = 10;
 export const MAX_IMAGE_MB = 10;

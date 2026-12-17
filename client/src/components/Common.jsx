@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { initials } from '../utils/format.js';
 import { mediaUrl } from '../api/client.js';
+import { useLang } from '../context/LangContext.jsx';
 
 /** "District" with the Kannada word beneath/next to it */
 export const Bi = ({ en, kn, className = '' }) => (
@@ -10,11 +11,12 @@ export const Bi = ({ en, kn, className = '' }) => (
   </span>
 );
 
-export function Loader({ label = 'ದಯವಿಟ್ಟು ನಿರೀಕ್ಷಿಸಿ… Loading', full = false }) {
+export function Loader({ label, full = false }) {
+  const { tr } = useLang();
   return (
     <div className={`loader ${full ? 'loader--full' : ''}`} role="status">
       <span className="loader-flag" aria-hidden="true"><span /><span /></span>
-      <span className="kn">{label}</span>
+      <span className="kn kn-keep">{label || tr('Loading…', 'ದಯವಿಟ್ಟು ನಿರೀಕ್ಷಿಸಿ… Loading')}</span>
     </div>
   );
 }

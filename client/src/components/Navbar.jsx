@@ -1,14 +1,35 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  FaSearch, FaPlus, FaComments, FaHeart, FaListUl, FaUserCircle, FaSignOutAlt, FaHome, FaThLarge, FaUserShield,
+  FaSearch, FaPlus, FaComments, FaHeart, FaListUl, FaUserCircle, FaSignOutAlt, FaHome, FaThLarge, FaUserShield, FaLanguage,
 } from 'react-icons/fa';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLang } from '../context/LangContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import KarnatakaFlag, { FlagStripe } from './KarnatakaFlag.jsx';
 import { Avatar } from './Common.jsx';
+import { PINCODE_RX } from '../utils/areas.js';
+
+/** "ಕ → En": switch the whole site between bilingual (Kannada + English) and English only. */
+export function LangToggle() {
+  const { isEn, toggle } = useLang();
+  const ka = <span className="lang-ka kn kn-keep">ಕ</span>;
+  return (
+    <button
+      type="button"
+      className={`lang-toggle ${isEn ? 'is-en' : ''}`}
+      onClick={toggle}
+      aria-label={isEn ? 'Show Kannada · ಕನ್ನಡ ತೋರಿಸಿ' : 'Translate to English'}
+      title={isEn ? 'ಕನ್ನಡ ತೋರಿಸಿ · Show Kannada' : 'Translate Kannada to English'}
+    >
+      <FaLanguage aria-hidden="true" className="lang-icon" />
+      {isEn ? <>En <span className="lang-arrow" aria-hidden="true">→</span> {ka}</> : <>{ka} <span className="lang-arrow" aria-hidden="true">→</span> En</>}
+    </button>
+  );
+}
 
 function UserMenu({ user, onLogout }) {
+  const { tr } = useLang();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const location = useLocation();
@@ -30,7 +51,7 @@ function UserMenu({ user, onLogout }) {
       {open && (
         <div className="dropdown">
           <div className="dropdown-head">
-            <strong>ನಮಸ್ಕಾರ, {user.name.split(' ')[0]}!</strong>
+            <strong>{tr('Hello', 'ನಮಸ್ಕಾರ')}, {user.name.split(' ')[0]}!</strong>
             <span className="muted">{user.phone ? `+91 ${user.phone}` : user.email}</span>
           </div>
           {user.role === 'admin' && (
@@ -50,12 +71,14 @@ function UserMenu({ user, onLogout }) {
 export default function Navbar() {
   const { user, logout } = useAuth();
   const { unread } = useSocket();
+  const { tr } = useLang();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
 
   const onSearch = (e) => {
     e.preventDefault();
-    navigate(q.trim() ? `/properties?q=${encodeURIComponent(q.trim())}` : '/properties');
+    const text = q.trim();
+    navigate(!text ? '/properties' : `/properties?${PINCODE_RX.test(text) ? 'pincode' : 'q'}=${encodeURIComponent(text)}`);
   };
 
   return (
@@ -65,7 +88,7 @@ export default function Navbar() {
         <Link to="/" className="brand" aria-label="Namma Aasthi home">
           <KarnatakaFlag width={40} waving />
           <span className="brand-text">
-            <span className="brand-kn kn">ನಮ್ಮ ಆಸ್ತಿ</span>
+            <span className="brand-kn kn kn-keep">ನಮ್ಮ ಆಸ್ತಿ</span>
             <span className="brand-en">Namma Aasthi</span>
           </span>
         </Link>
@@ -75,12 +98,13 @@ export default function Navbar() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search locality, taluk, district…  ಹುಡುಕಿ"
+            placeholder={tr('Search area, pincode, district…', 'Search area, pincode, district…  ಹುಡುಕಿ')}
             aria-label="Search properties"
           />
         </form>
 
         <nav className="nav-links">
+          <LangToggle />
           <NavLink to="/properties" className="nav-link">
             <FaThLarge /> <span>Properties <small className="kn">ಆಸ್ತಿಗಳು</small></span>
           </NavLink>
@@ -115,16 +139,17 @@ export default function Navbar() {
 export function MobileNav() {
   const { user } = useAuth();
   const { unread } = useSocket();
+  const { isEn, tr } = useLang();
   return (
-    <nav className="mobile-nav" aria-label="Mobile navigation">
-      <NavLink to="/" end><FaHome /><span>ಮುಖಪುಟ</span></NavLink>
-      <NavLink to="/properties"><FaSearch /><span>ಹುಡುಕಿ</span></NavLink>
-      <NavLink to="/post" className="mobile-sell"><span className="mobile-sell-btn"><FaPlus /></span><span>ಸೇರಿಸಿ</span></NavLink>
+    <nav className={`mobile-nav ${isEn ? 'mobile-nav--en' : ''}`} aria-label="Mobile navigation">
+      <NavLink to="/" end><FaHome /><span>{tr('Home', 'ಮುಖಪುಟ')}</span></NavLink>
+      <NavLink to="/properties"><FaSearch /><span>{tr('Search', 'ಹುಡುಕಿ')}</span></NavLink>
+      <NavLink to="/post" className="mobile-sell"><span className="mobile-sell-btn"><FaPlus /></span><span>{tr('Post', 'ಸೇರಿಸಿ')}</span></NavLink>
       <NavLink to="/chat" className="mobile-chat">
-        <FaComments /><span>ಸಂದೇಶ</span>
+        <FaComments /><span>{tr('Chats', 'ಸಂದೇಶ')}</span>
         {unread > 0 && <span className="count-badge">{unread > 99 ? '99+' : unread}</span>}
       </NavLink>
-      <NavLink to={user ? '/my-ads' : '/login'}><FaUserCircle /><span>{user ? 'ನನ್ನದು' : 'ಲಾಗಿನ್'}</span></NavLink>
+      <NavLink to={user ? '/my-ads' : '/login'}><FaUserCircle /><span>{user ? tr('My ads', 'ನನ್ನದು') : tr('Login', 'ಲಾಗಿನ್')}</span></NavLink>
     </nav>
   );
 }

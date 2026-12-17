@@ -2,19 +2,23 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaCamera, FaVideo, FaTimes, FaMagic, FaStar, FaArrowRight } from 'react-icons/fa';
-import api, { errMsg, mediaUrl } from '../api/client.js';
+import api, { errCode, errMsg, mediaUrl } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLang } from '../context/LangContext.jsx';
 import { useLocations } from '../hooks/useLocations.js';
 import LocationPicker from '../components/LocationPicker.jsx';
+import HotAreas from '../components/HotAreas.jsx';
+import { PostLimit, hasPostLimit } from '../components/AccountType.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
-import { Loader } from '../components/Common.jsx';
+import { Loader, Modal } from '../components/Common.jsx';
 import { geocode } from '../utils/geo.js';
 import { compressImage, fileSizeMB } from '../utils/media.js';
 import { acreGunta, formatPrice } from '../utils/format.js';
+import { PINCODE_RX } from '../utils/areas.js';
 import {
   AMENITIES, AREA_UNITS, AREA_UNIT_MAP, BHK_ALLOWED, BHK_MAP, BHK_REQUIRED, BHK_TYPES, CATEGORIES, CATEGORY_MAP,
   FACING, FARM_CATEGORIES, FURNISHING, LAND_CATEGORIES, LISTING_TYPES, MAX_IMAGES, MIN_IMAGES,
-  MAX_IMAGE_MB, MAX_VIDEO_MB, SOIL_TYPES, WATER_SOURCES,
+  MAX_IMAGE_MB, MAX_VIDEO_MB, SOIL_TYPES, USER_POST_LIMIT, WATER_SOURCES,
 } from '../data/constants.js';
 
 const KN_DIGITS = '೦೧೨೩೪೫೬೭೮೯';
@@ -116,7 +120,8 @@ export default function PostProperty() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { districts, getDistrict } = useLocations();
+  const { isEn, bi, tr } = useLang();
+  const { districts, getDistrict, hotAreas } = useLocations();
 
   const [form, setForm] = useState(() => blankForm(user, params.get('category')));
   const [loading, setLoading] = useState(isEdit);
@@ -133,6 +138,10 @@ export default function PostProperty() {
   const [processing, setProcessing] = useState(false);
   const [passed, setPassed] = useState(() => new Set()); // optional sections the user moved past
   const [reached, setReached] = useState(() => new Set()); // sections already shown stay shown
+  // User accounts: how many of their ads are available right now (agents and admins have no limit)
+  const limited = !isEdit && hasPostLimit(user);
+  const [quota, setQuota] = useState(null);
+  const [limitOpen, setLimitOpen] = useState(false);
   const imageInput = useRef(null);
   const videoInput = useRef(null);
 
@@ -162,6 +171,14 @@ export default function PostProperty() {
       .finally(() => setLoading(false));
   }, [id, isEdit, navigate]);
 
+  useEffect(() => {
+    if (!limited) return;
+    api
+      .get('/properties/quota')
+      .then((r) => setQuota(r.data))
+      .catch(() => setQuota({ canPost: true })); // the server checks again when the ad is posted
+  }, [limited]);
+
   // free object URLs
   const previews = useRef([]);
   useEffect(() => () => previews.current.forEach((u) => URL.revokeObjectURL(u)), []);
@@ -178,8 +195,8 @@ export default function PostProperty() {
   // a listing being edited may still have a category that is no longer offered
   const categoryChoices = !form.category || isOffered(form.category) ? CATEGORIES : [...CATEGORIES, CATEGORY_MAP[form.category]];
 
-  const priceLabel = { sale: 'Expected price', rent: 'Monthly rent', lease: 'Lease (bhogya) amount' }[form.listingType];
-  const priceKn = { sale: 'ನಿರೀಕ್ಷಿತ ಬೆಲೆ', rent: 'ತಿಂಗಳ ಬಾಡಿಗೆ', lease: 'ಭೋಗ್ಯದ ಮೊತ್ತ' }[form.listingType];
+  const priceLabel = { sale: 'Total price', rent: 'Monthly rent', lease: 'Lease (bhogya) amount' }[form.listingType];
+  const priceKn = { sale: 'ಒಟ್ಟು ಬೆಲೆ', rent: 'ತಿಂಗಳ ಬಾಡಿಗೆ', lease: 'ಭೋಗ್ಯದ ಮೊತ್ತ' }[form.listingType];
 
   // ---- One section at a time: the next section appears once this one's required fields are filled.
   // Sections with only optional fields have a "Next" button instead.
@@ -189,7 +206,7 @@ export default function PostProperty() {
     ...(form.category && !isLand ? [{ key: 'building', done: passed.has('building'), optional: true }] : []),
     ...(isFarm ? [{ key: 'farm', done: passed.has('farm'), optional: true }] : []),
     { key: 'about', done: form.title.trim().length >= 5 },
-    { key: 'location', done: Boolean(form.district && form.taluk && form.locality.trim().length >= 2) },
+    { key: 'location', done: Boolean(form.district && form.taluk && form.locality.trim().length >= 2 && PINCODE_RX.test(form.pincode)) },
     { key: 'media', done: totalImages >= MIN_IMAGES },
     { key: 'contact', done: true },
   ];
@@ -203,7 +220,7 @@ export default function PostProperty() {
   }, [autoKey]);
 
   const numbered = flow.filter((s) => s.key !== 'type' && shown(s.key)).map((s) => s.key);
-  const stepNo = (key) => knNumber(numbered.indexOf(key) + 1);
+  const stepNo = (key) => (isEn ? String(numbered.indexOf(key) + 1) : knNumber(numbered.indexOf(key) + 1));
   const hintFor = (key, text) => (frontier?.key === key && !frontier.optional ? text : null);
 
   const goNext = (key) => {
@@ -217,7 +234,7 @@ export default function PostProperty() {
     !isEdit && !passed.has(step) ? (
       <div className="step-next">
         <button type="button" className="btn btn-primary" onClick={() => goNext(step)}>
-          Next · <span className="kn">ಮುಂದೆ</span> <FaArrowRight />
+          <span>Next<span className="kn kn-sep">ಮುಂದೆ</span></span> <FaArrowRight />
         </button>
       </div>
     ) : null;
@@ -231,8 +248,18 @@ export default function PostProperty() {
     }));
   };
 
+  // the hot area the location fields currently match, if any
+  const hotArea = hotAreas.find((a) => a.district === form.district && a.name === form.locality && a.pincode === form.pincode);
+
+  const onHotArea = (a) => {
+    setForm((f) => ({ ...f, district: a.district, taluk: a.taluk, locality: a.name, pincode: a.pincode }));
+    setApproxGeo({ lat: a.lat, lng: a.lng });
+    setFocus({ lat: a.lat, lng: a.lng, zoom: 14 });
+  };
+
   const onDistrict = (name) => {
-    setForm((f) => ({ ...f, district: name, taluk: '' }));
+    // a locality and pincode filled in from a hot area belong to the old district
+    setForm((f) => ({ ...f, district: name, taluk: '', ...(hotArea ? { locality: '', pincode: '' } : {}) }));
     const d = getDistrict(name);
     setApproxGeo(d ? { lat: d.lat, lng: d.lng } : null);
     if (d) setFocus({ lat: d.lat, lng: d.lng, zoom: 11 });
@@ -317,14 +344,16 @@ export default function PostProperty() {
   const validate = () => {
     if (!form.category) return 'Choose the property type';
     if (showBhk && BHK_REQUIRED.includes(form.category) && !form.bhk) return 'Select BHK type (1RK, 1BHK, 2BHK…)';
-    if (!(Number(form.price) > 0)) return `Enter the ${priceLabel.toLowerCase()}`;
     if (!(Number(form.areaValue) > 0)) return 'Enter the area / extent';
     if ((form.dimLength && !form.dimBreadth) || (!form.dimLength && form.dimBreadth)) return 'Enter both length and breadth';
+    if (!(Number(form.price) > 0)) return `Enter the ${priceLabel.toLowerCase()}`;
     if (form.title.trim().length < 5) return 'Add a title (at least 5 characters)';
     if (!form.district) return 'Select the district';
     if (!form.taluk) return 'Select the taluk';
     if (form.locality.trim().length < 2) return 'Enter the locality / village';
-    if (form.pincode && !/^5[6-9]\d{4}$/.test(form.pincode)) return 'Enter a valid Karnataka pincode';
+    if (!form.pincode) return 'Enter the 6-digit pincode';
+    if (!PINCODE_RX.test(form.pincode)) return 'Enter a valid Karnataka pincode (starts with 56 to 59)';
+    if (user.role === 'admin' && !form.contactPhone && !user.phone) return 'Add a mobile number: buyers can only call for your ads';
     if (totalImages < MIN_IMAGES) return `Add at least ${MIN_IMAGES} photos`;
     if (totalImages > MAX_IMAGES) return `Maximum ${MAX_IMAGES} photos`;
     return null;
@@ -376,10 +405,11 @@ export default function PostProperty() {
     try {
       const config = { onUploadProgress: (ev) => ev.total && setProgress(Math.round((ev.loaded * 100) / ev.total)) };
       const { data } = isEdit ? await api.put(`/properties/${id}`, fd, config) : await api.post('/properties', fd, config);
-      toast.success(isEdit ? 'Ad updated · ಬದಲಾವಣೆ ಉಳಿಸಲಾಗಿದೆ' : 'ಅಭಿನಂದನೆಗಳು! Your ad is live 🎉', { duration: 4000 });
+      toast.success(isEdit ? bi('Ad updated', 'ಬದಲಾವಣೆ ಉಳಿಸಲಾಗಿದೆ') : `${tr('Congratulations!', 'ಅಭಿನಂದನೆಗಳು!')} Your ad is live 🎉`, { duration: 4000 });
       navigate(`/property/${data.property._id}`);
     } catch (err) {
-      toast.error(errMsg(err));
+      if (errCode(err) === 'POST_LIMIT') setLimitOpen(true);
+      else toast.error(errMsg(err));
     } finally {
       setSaving(false);
     }
@@ -394,18 +424,32 @@ export default function PostProperty() {
     return parts.join(' · ');
   }, [form.areaValue, form.areaUnit]);
 
-  if (loading) return <Loader full />;
+  if (loading || (limited && !quota)) return <Loader full />;
+
+  if (limited && !quota.canPost) {
+    return (
+      <div className="container post">
+        <div className="post-head">
+          <h1>Post your property <small className="kn">ನಿಮ್ಮ ಆಸ್ತಿಯನ್ನು ಸೇರಿಸಿ</small></h1>
+        </div>
+        <div className="card"><PostLimit /></div>
+      </div>
+    );
+  }
 
   return (
     <div className="container post">
       <div className="post-head">
         <h1>{isEdit ? 'Edit your ad' : 'Post your property'} <small className="kn">{isEdit ? 'ಜಾಹೀರಾತು ತಿದ್ದು' : 'ನಿಮ್ಮ ಆಸ್ತಿಯನ್ನು ಸೇರಿಸಿ'}</small></h1>
-        <p className="muted">Free for everyone — home owners, builders and farmers. Fields marked * are required.</p>
+        <p className="muted">Free for everyone: home owners, farmers, builders and agents. Fields marked * are required.</p>
+        {limited && quota.limit && (
+          <p className="help">User account: {quota.used} of {USER_POST_LIMIT} ads used. Agents can post without a limit.</p>
+        )}
         <QuoteBanner variant="strip" start={1} />
       </div>
 
       <form className="post-form" onSubmit={submit} noValidate>
-        <Step id="type" hint={hintFor('type', form.category ? 'Select the BHK type to continue · ಮುಂದುವರಿಸಲು BHK ಆಯ್ಕೆಮಾಡಿ' : 'Choose the property type to continue · ಆಸ್ತಿಯ ಪ್ರಕಾರ ಆಯ್ಕೆಮಾಡಿ')}>
+        <Step id="type" hint={hintFor('type', form.category ? bi('Select the BHK type to continue', 'ಮುಂದುವರಿಸಲು BHK ಆಯ್ಕೆಮಾಡಿ') : bi('Choose the property type to continue', 'ಆಸ್ತಿಯ ಪ್ರಕಾರ ಆಯ್ಕೆಮಾಡಿ'))}>
           <div className="segmented segmented-lg">
             {LISTING_TYPES.map((t) => (
               <button type="button" key={t.value} className={form.listingType === t.value ? 'on' : ''} onClick={() => set('listingType', t.value)}>
@@ -434,7 +478,29 @@ export default function PostProperty() {
         </Step>
 
         {shown('price') && (
-          <Step id="price" n={stepNo('price')} title="Price & size" kn="ಬೆಲೆ ಮತ್ತು ಅಳತೆ" hint={hintFor('price', 'Enter the price and area to continue · ಬೆಲೆ ಮತ್ತು ವಿಸ್ತೀರ್ಣ ತುಂಬಿ')}>
+          <Step id="price" n={stepNo('price')} title="Size & price" kn="ಅಳತೆ ಮತ್ತು ಬೆಲೆ" hint={hintFor('price', bi('Enter the area and price to continue', 'ವಿಸ್ತೀರ್ಣ ಮತ್ತು ಬೆಲೆ ತುಂಬಿ'))}>
+            <div className="form-grid">
+              <Field label={isFarm ? 'Total land extent' : 'Area'} kn="ವಿಸ್ತೀರ್ಣ" required help={areaHint}>
+                <div className="input-row">
+                  <input className="input" type="number" min="0" step="any" value={form.areaValue}
+                    onChange={(e) => { set('areaValue', e.target.value); setAreaAuto(false); }} placeholder={isFarm ? 'e.g. 5' : 'e.g. 1200'} />
+                  <select className="input" value={form.areaUnit} onChange={(e) => set('areaUnit', e.target.value)} aria-label="Area unit">
+                    {AREA_UNITS.map((u) => <option key={u.value} value={u.value}>{bi(u.en, u.kn)}</option>)}
+                  </select>
+                </div>
+              </Field>
+              {form.category !== 'agricultural' && (
+                <Field label="Site dimensions (feet)" kn="ಉದ್ದ × ಅಗಲ" help="e.g. 30 × 40 site. Area is calculated automatically.">
+                  <div className="input-row">
+                    <input className="input" type="number" min="0" placeholder="Length" value={form.dimLength} onChange={(e) => onDims('dimLength', e.target.value)} />
+                    <span className="muted">×</span>
+                    <input className="input" type="number" min="0" placeholder="Breadth" value={form.dimBreadth} onChange={(e) => onDims('dimBreadth', e.target.value)} />
+                  </div>
+                </Field>
+              )}
+            </div>
+            {isFarm && <p className="help farm-tip">🌾 Tip for farmers: 1 acre = 40 gunta = 100 cents = 43,560 sq.ft. You can enter 2.5 acre or 100 gunta — both work.</p>}
+
             <div className="form-grid">
               <Field label={`${priceLabel} (₹)`} kn={priceKn} required help={form.price ? `${formatPrice(form.price)}${form.listingType === 'rent' ? ' per month' : ''}` : ''}>
                 <input className="input" type="number" min="1" inputMode="numeric" value={form.price} onChange={(e) => set('price', e.target.value)} placeholder="e.g. 4500000" />
@@ -449,28 +515,6 @@ export default function PostProperty() {
                 Price negotiable <small className="kn">ಚೌಕಾಸಿ ಸಾಧ್ಯ</small>
               </label>
             </div>
-
-            <div className="form-grid">
-              <Field label={isFarm ? 'Total land extent' : 'Area'} kn="ವಿಸ್ತೀರ್ಣ" required help={areaHint}>
-                <div className="input-row">
-                  <input className="input" type="number" min="0" step="any" value={form.areaValue}
-                    onChange={(e) => { set('areaValue', e.target.value); setAreaAuto(false); }} placeholder={isFarm ? 'e.g. 5' : 'e.g. 1200'} />
-                  <select className="input" value={form.areaUnit} onChange={(e) => set('areaUnit', e.target.value)} aria-label="Area unit">
-                    {AREA_UNITS.map((u) => <option key={u.value} value={u.value}>{u.en} · {u.kn}</option>)}
-                  </select>
-                </div>
-              </Field>
-              {form.category !== 'agricultural' && (
-                <Field label="Site dimensions (feet)" kn="ಉದ್ದ × ಅಗಲ" help="e.g. 30 × 40 site. Area is calculated automatically.">
-                  <div className="input-row">
-                    <input className="input" type="number" min="0" placeholder="Length" value={form.dimLength} onChange={(e) => onDims('dimLength', e.target.value)} />
-                    <span className="muted">×</span>
-                    <input className="input" type="number" min="0" placeholder="Breadth" value={form.dimBreadth} onChange={(e) => onDims('dimBreadth', e.target.value)} />
-                  </div>
-                </Field>
-              )}
-            </div>
-            {isFarm && <p className="help">🌾 Tip for farmers: 1 acre = 40 gunta = 100 cents = 43,560 sq.ft. You can enter 2.5 acre or 100 gunta — both work.</p>}
           </Step>
         )}
 
@@ -479,8 +523,8 @@ export default function PostProperty() {
             <div className="form-grid">
               <Field label="Construction status" kn="ಸ್ಥಿತಿ">
                 <select className="input" value={form.constructionStatus} onChange={(e) => set('constructionStatus', e.target.value)}>
-                  <option value="ready">Ready to move · ವಾಸಕ್ಕೆ ಸಿದ್ಧ</option>
-                  <option value="under_construction">Under construction · ನಿರ್ಮಾಣ ಹಂತದಲ್ಲಿ</option>
+                  <option value="ready">{bi('Ready to move', 'ವಾಸಕ್ಕೆ ಸಿದ್ಧ')}</option>
+                  <option value="under_construction">{bi('Under construction', 'ನಿರ್ಮಾಣ ಹಂತದಲ್ಲಿ')}</option>
                 </select>
               </Field>
               {form.constructionStatus === 'ready' && (
@@ -491,7 +535,7 @@ export default function PostProperty() {
               <Field label="Furnishing" kn="ಪೀಠೋಪಕರಣ">
                 <select className="input" value={form.furnishing} onChange={(e) => set('furnishing', e.target.value)}>
                   <option value="">Select</option>
-                  {FURNISHING.map((f) => <option key={f.value} value={f.value}>{f.en} · {f.kn}</option>)}
+                  {FURNISHING.map((f) => <option key={f.value} value={f.value}>{bi(f.en, f.kn)}</option>)}
                 </select>
               </Field>
               <Field label="Bathrooms" kn="ಸ್ನಾನಗೃಹಗಳು">
@@ -533,7 +577,7 @@ export default function PostProperty() {
               <Field label="Soil type" kn="ಮಣ್ಣಿನ ಪ್ರಕಾರ">
                 <select className="input" value={form.farm.soilType} onChange={(e) => setFarm('soilType', e.target.value)}>
                   <option value="">Select</option>
-                  {SOIL_TYPES.map((s) => <option key={s.value} value={s.value}>{s.en} · {s.kn}</option>)}
+                  {SOIL_TYPES.map((s) => <option key={s.value} value={s.value}>{bi(s.en, s.kn)}</option>)}
                 </select>
               </Field>
               <Field label="Crops grown" kn="ಬೆಳೆಗಳು" help="e.g. Coconut, arecanut, ragi">
@@ -553,7 +597,7 @@ export default function PostProperty() {
         )}
 
         {shown('about') && (
-          <Step id="about" n={stepNo('about')} title="Title & description" kn="ಶೀರ್ಷಿಕೆ ಮತ್ತು ವಿವರಣೆ" hint={hintFor('about', 'Add a title to continue · ಮುಂದುವರಿಸಲು ಶೀರ್ಷಿಕೆ ಸೇರಿಸಿ')}>
+          <Step id="about" n={stepNo('about')} title="Title & description" kn="ಶೀರ್ಷಿಕೆ ಮತ್ತು ವಿವರಣೆ" hint={hintFor('about', bi('Add a title to continue', 'ಮುಂದುವರಿಸಲು ಶೀರ್ಷಿಕೆ ಸೇರಿಸಿ'))}>
             <Field label="Ad title" kn="ಶೀರ್ಷಿಕೆ" required>
               <div className="input-row">
                 <input className="input" value={form.title} maxLength={120} onChange={(e) => set('title', e.target.value)} placeholder="e.g. 2 BHK flat for sale in Vijayanagar" />
@@ -576,12 +620,17 @@ export default function PostProperty() {
         )}
 
         {shown('location') && (
-          <Step id="location" n={stepNo('location')} title="Location" kn="ಸ್ಥಳ" hint={hintFor('location', 'Select the district, taluk and locality to continue · ಜಿಲ್ಲೆ, ತಾಲ್ಲೂಕು ಮತ್ತು ಊರು ತುಂಬಿ')}>
+          <Step id="location" n={stepNo('location')} title="Location" kn="ಸ್ಥಳ" hint={hintFor('location', bi('Fill in the district, taluk, locality and pincode to continue', 'ಜಿಲ್ಲೆ, ತಾಲ್ಲೂಕು, ಊರು ಮತ್ತು ಪಿನ್ ಕೋಡ್ ತುಂಬಿ'))}>
+            <div className="hot-pick">
+              <span className="field-label">Hot cities &amp; areas <small className="kn">ಜನಪ್ರಿಯ ಪ್ರದೇಶಗಳು</small></span>
+              <p className="help">Tap your area and everything below is filled in, pincode too. Not listed? Fill in the boxes yourself.</p>
+              <HotAreas selected={hotArea ? [hotArea.id] : []} onPick={onHotArea} />
+            </div>
             <div className="form-grid">
               <Field label="District" kn="ಜಿಲ್ಲೆ" required>
                 <select className="input" value={form.district} onChange={(e) => onDistrict(e.target.value)}>
                   <option value="">Select district</option>
-                  {districts.map((d) => <option key={d.name} value={d.name}>{d.name} · {d.kn}</option>)}
+                  {districts.map((d) => <option key={d.name} value={d.name}>{bi(d.name, d.kn)}</option>)}
                 </select>
               </Field>
               <Field label="Taluk" kn="ತಾಲ್ಲೂಕು" required>
@@ -593,8 +642,11 @@ export default function PostProperty() {
               <Field label="Locality / village" kn="ಬಡಾವಣೆ / ಗ್ರಾಮ" required>
                 <input className="input" value={form.locality} maxLength={100} onChange={(e) => set('locality', e.target.value)} placeholder="e.g. Kuvempunagar / Hosahalli village" />
               </Field>
-              <Field label="Pincode" kn="ಪಿನ್ ಕೋಡ್">
-                <input className="input" value={form.pincode} maxLength={6} inputMode="numeric" onChange={(e) => set('pincode', e.target.value.replace(/\D/g, ''))} />
+              <Field
+                label="Pincode" kn="ಪಿನ್ ಕೋಡ್" required
+                help={form.pincode.length === 6 && !PINCODE_RX.test(form.pincode) ? 'Karnataka pincodes start with 56, 57, 58 or 59' : 'Buyers can search by pincode'}
+              >
+                <input className="input" value={form.pincode} maxLength={6} inputMode="numeric" placeholder="e.g. 570023" onChange={(e) => set('pincode', e.target.value.replace(/\D/g, ''))} />
               </Field>
             </div>
             <Field label="Address / landmark" kn="ವಿಳಾಸ / ಹೆಗ್ಗುರುತು">
@@ -617,7 +669,7 @@ export default function PostProperty() {
         )}
 
         {shown('media') && (
-          <Step id="media" n={stepNo('media')} title="Photos & video" kn="ಫೋಟೋಗಳು ಮತ್ತು ವೀಡಿಯೊ" hint={hintFor('media', `Add at least ${MIN_IMAGES} photos to continue · ಕನಿಷ್ಠ ${knNumber(MIN_IMAGES)} ಫೋಟೋ ಸೇರಿಸಿ`)}>
+          <Step id="media" n={stepNo('media')} title="Photos & video" kn="ಫೋಟೋಗಳು ಮತ್ತು ವೀಡಿಯೊ" hint={hintFor('media', bi(`Add at least ${MIN_IMAGES} photos to continue`, `ಕನಿಷ್ಠ ${knNumber(MIN_IMAGES)} ಫೋಟೋ ಸೇರಿಸಿ`))}>
             <div className="media-head">
               <strong>
                 Photos<b className="req">*</b>{' '}
@@ -680,7 +732,7 @@ export default function PostProperty() {
         {shown('contact') && (
           <>
             <Step id="contact" n={stepNo('contact')} title="Contact" kn="ಸಂಪರ್ಕ">
-              <Field label="Mobile number shown to logged-in buyers" kn="ಮೊಬೈಲ್ ಸಂಖ್ಯೆ" help={isEdit ? 'Leave empty to keep your profile number.' : 'Only visible to logged-in users. Leave empty to use chat only.'}>
+              <Field label="Mobile number shown to logged-in buyers" kn="ಮೊಬೈಲ್ ಸಂಖ್ಯೆ" help={user.role === 'admin' ? 'Buyers call this number. In-app chat is off for ads posted by the admin.' : 'Only visible to logged-in users. Leave empty to use your profile number.'}>
                 <div className="input-row">
                   <span className="input-prefix">+91</span>
                   <input className="input" value={form.contactPhone} maxLength={10} inputMode="tel" onChange={(e) => set('contactPhone', e.target.value.replace(/\D/g, ''))} placeholder="98XXXXXXXX" />
@@ -696,13 +748,17 @@ export default function PostProperty() {
                 </div>
               )}
               <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={saving || processing}>
-                {saving ? 'Please wait…' : isEdit ? 'Save changes · ಉಳಿಸಿ' : 'Post my ad · ಜಾಹೀರಾತು ಪ್ರಕಟಿಸಿ'}
+                {saving ? 'Please wait…' : isEdit ? bi('Save changes', 'ಉಳಿಸಿ') : bi('Post my ad', 'ಜಾಹೀರಾತು ಪ್ರಕಟಿಸಿ')}
               </button>
-              <p className="help center kn">ನಿಮ್ಮ ಜಾಹೀರಾತು ತಕ್ಷಣ ಎಲ್ಲರಿಗೂ ಕಾಣಿಸುತ್ತದೆ. ಶುಭವಾಗಲಿ!</p>
+              <p className="help center">{tr('Your ad will be visible to everyone right away. Good luck!', <span className="kn">ನಿಮ್ಮ ಜಾಹೀರಾತು ತಕ್ಷಣ ಎಲ್ಲರಿಗೂ ಕಾಣಿಸುತ್ತದೆ. ಶುಭವಾಗಲಿ!</span>)}</p>
             </div>
           </>
         )}
       </form>
+
+      <Modal open={limitOpen} onClose={() => setLimitOpen(false)} title={bi('Agent account', 'ಏಜೆಂಟ್ ಖಾತೆ')}>
+        <PostLimit onSwitched={() => setLimitOpen(false)} />
+      </Modal>
     </div>
   );
 }

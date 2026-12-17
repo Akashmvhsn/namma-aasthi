@@ -1,8 +1,11 @@
 import mongoose from 'mongoose';
 import Property, { PUBLIC_FILTER } from '../models/Property.js';
 import { ApiError, asyncHandler, escapeRegex } from '../utils/http.js';
-import { parsePropertyInput } from '../utils/propertyInput.js';
+import { parsePropertyInput, PINCODE_RX } from '../utils/propertyInput.js';
 import { removeUploadedFiles, storeFile, storeFiles } from '../utils/files.js';
+import { sellerType } from '../models/User.js';
+import { assertCanPost, postingQuota } from '../services/postingService.js';
+import { HOT_AREA_MAP, HOT_AREAS } from '../data/hotAreas.js';
 
 /** Upload new images + optional video; on any failure, remove what was already stored. */
 async function storeMedia(images, video) {
@@ -55,9 +58,19 @@ const checkImageSizes = (files = []) => {
   if (tooBig) throw new ApiError(400, `Each image must be under ${MAX_IMAGE_MB} MB (${tooBig.originalname})`);
 };
 
+/** Ads whose owner typed this area's name as the locality (the same name can exist in another district).
+ *  Initials match with or without dots and spaces: "JP Nagar", "J.P. Nagar", "J P Nagar". */
+const namedAfter = ({ name, district }) => {
+  const words = name.match(/[A-Z](?=[A-Z])|[^\s.-]+/g).map(escapeRegex);
+  return {
+    'location.district': district,
+    'location.locality': new RegExp(`(^|[^\\p{L}])${words.join('[\\s.-]*')}`, 'iu'),
+  };
+};
+
 /**
  * GET /api/properties
- * Filters: q, district, taluk, listingType, category, bhk, minPrice, maxPrice, minAge, maxAge,
+ * Filters: q, area (hot area ids, comma separated), pincode, district, taluk, listingType, category, bhk, minPrice, maxPrice, minAge, maxAge,
  *          minArea, maxArea, areaUnit, dimension (e.g. 30x40), facing, furnishing,
  *          lat, lng, radius (km), sort, page, limit, owner
  */
@@ -68,6 +81,26 @@ export const listProperties = asyncHandler(async (req, res) => {
 
   if (q.district) filter['location.district'] = String(q.district);
   if (q.taluk) filter['location.taluk'] = String(q.taluk);
+
+  // Hot area: ads with its pincode, or with its name as the locality. A whole town (Hassan) also covers its taluk.
+  if (q.area) {
+    const areas = csv(q.area, [...HOT_AREA_MAP.keys()]).map((id) => HOT_AREA_MAP.get(id));
+    and.push(areas.length
+      ? {
+        $or: areas.flatMap((a) => [
+          { 'location.pincode': a.pincode },
+          namedAfter(a),
+          ...(a.name === a.taluk ? [{ 'location.district': a.district, 'location.taluk': a.taluk }] : []),
+        ]),
+      }
+      : { _id: null }); // unknown area: no results, rather than every ad
+  }
+  // Pincode: exact. Ads from before the pincode was required have none; those match by the area's name instead.
+  const pincode = String(q.pincode || '').trim();
+  if (pincode) {
+    const sameArea = PINCODE_RX.test(pincode) ? HOT_AREAS.filter((a) => a.pincode === pincode) : [];
+    and.push({ $or: [{ 'location.pincode': pincode }, ...sameArea.map((a) => ({ 'location.pincode': null, ...namedAfter(a) }))] });
+  }
 
   const listingTypes = csv(q.listingType, LISTING_TYPES);
   if (listingTypes.length) filter.listingType = { $in: listingTypes };
@@ -117,7 +150,7 @@ export const listProperties = asyncHandler(async (req, res) => {
     and.push({
       $or: [
         { title: rx }, { description: rx }, { 'location.locality': rx },
-        { 'location.taluk': rx }, { 'location.district': rx }, { 'location.address': rx },
+        { 'location.taluk': rx }, { 'location.district': rx }, { 'location.address': rx }, { 'location.pincode': rx },
       ],
     });
   }
@@ -182,11 +215,16 @@ export const myProperties = asyncHandler(async (req, res) => {
   res.json({ items });
 });
 
+/** GET /api/properties/quota — how many ads this account may still post */
+export const getQuota = asyncHandler(async (req, res) => {
+  res.json(await postingQuota(req.user));
+});
+
 /** GET /api/properties/:id — public. Phone number is NOT included (needs login). */
 export const getProperty = asyncHandler(async (req, res) => {
   const { id } = req.params;
   if (!mongoose.isValidObjectId(id)) throw new ApiError(404, 'Property not found');
-  const property = await Property.findById(id).populate('owner', 'name avatar createdAt').lean();
+  const property = await Property.findById(id).populate('owner', 'name avatar createdAt phone role accountType').lean();
   if (!property) throw new ApiError(404, 'Property not found');
 
   const ownerId = String(property.owner?._id || property.owner);
@@ -199,11 +237,14 @@ export const getProperty = asyncHandler(async (req, res) => {
     Property.updateOne({ _id: id }, { $inc: { views: 1 } }, { timestamps: false }).catch(() => {});
   }
 
-  const { contactPhone, ...rest } = property;
+  const { contactPhone, owner, ...rest } = property;
+  const type = sellerType(owner);
   res.json({
     property: {
       ...rest,
-      hasPhone: Boolean(contactPhone),
+      owner: owner && { _id: owner._id, name: owner.name, avatar: owner.avatar, createdAt: owner.createdAt, type },
+      hasPhone: Boolean(contactPhone || owner?.phone),
+      chatEnabled: type !== 'admin', // the admin's own ads take phone calls only
       isOwner,
       isFavorite: Boolean(req.user?.favorites?.some((f) => String(f) === String(id))),
     },
@@ -218,7 +259,7 @@ export const getContact = asyncHandler(async (req, res) => {
   const privileged = req.user.role === 'admin' || String(property.owner?._id) === String(req.user._id);
   if ((property.adminHidden || property.ownerBlocked) && !privileged) throw new ApiError(404, 'This ad is no longer available');
   const phone = property.contactPhone || property.owner?.phone;
-  if (!phone) throw new ApiError(404, 'Seller has not shared a phone number. Please use chat.');
+  if (!phone) throw new ApiError(404, 'The seller has not shared a phone number');
   res.json({ name: property.owner?.name, phone });
 });
 
@@ -246,6 +287,7 @@ export const similarProperties = asyncHandler(async (req, res) => {
 export const createProperty = asyncHandler(async (req, res) => {
   const images = req.files?.images || [];
   const video = req.files?.video?.[0];
+  await assertCanPost(req.user);
   checkImageSizes(images);
   if (images.length < MIN_IMAGES) throw new ApiError(400, `Please add at least ${MIN_IMAGES} photos of the property`);
   if (images.length > MAX_IMAGES) throw new ApiError(400, `Maximum ${MAX_IMAGES} images allowed`);
@@ -288,6 +330,9 @@ export const updateProperty = asyncHandler(async (req, res) => {
 
   const raw = parseData(req);
   const data = parsePropertyInput(raw, { currentCategory: property.category });
+  if (req.user.role === 'admin' && !data.contactPhone && !req.user.phone) {
+    throw new ApiError(400, 'Please add a mobile number: buyers can only call for ads posted by the admin');
+  }
 
   const keep = Array.isArray(raw.keepImages) ? raw.keepImages : property.images.map((i) => i.filename);
   const kept = property.images.filter((i) => keep.includes(i.filename) || keep.includes(i.url));
@@ -326,6 +371,7 @@ export const updateProperty = asyncHandler(async (req, res) => {
 export const updateStatus = asyncHandler(async (req, res) => {
   const property = await loadOwned(req.params.id, req.user);
   if (!STATUSES.includes(req.body.status)) throw new ApiError(400, 'Invalid status');
+  if (property.status === 'sold' && req.body.status !== 'sold') await assertCanPost(req.user); // takes up a place again
   property.status = req.body.status;
   await property.save();
   res.json({ property });

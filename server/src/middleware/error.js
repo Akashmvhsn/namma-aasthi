@@ -57,5 +57,9 @@ export const errorHandler = async (err, req, res, _next) => {
     if (process.env.NODE_ENV === 'production') message = 'Something went wrong. Please try again.';
   }
 
-  res.status(status).json({ message, ...(err.details ? { details: err.details } : {}) });
+  res.status(status).json({
+    message,
+    ...(err.details ? { details: err.details } : {}),
+    ...(err.apiCode ? { code: err.apiCode } : {}),
+  });
 };

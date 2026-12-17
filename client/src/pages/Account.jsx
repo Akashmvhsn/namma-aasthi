@@ -2,16 +2,22 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaEdit, FaEye, FaTrash, FaCheckCircle, FaUndo, FaPlus } from 'react-icons/fa';
-import api, { errMsg, mediaUrl } from '../api/client.js';
+import api, { errCode, errMsg, mediaUrl } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useLang } from '../context/LangContext.jsx';
 import { useLocations } from '../hooks/useLocations.js';
 import PropertyCard, { ListingBadge, PlaceholderArt } from '../components/PropertyCard.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
-import { Avatar, EmptyState, Loader } from '../components/Common.jsx';
+import { Avatar, EmptyState, Loader, Modal } from '../components/Common.jsx';
+import { AccountTypePicker, PostLimit, adsInUse, hasPostLimit } from '../components/AccountType.jsx';
+import { SELLER_TYPES, USER_POST_LIMIT } from '../data/constants.js';
 import { formatPrice, priceSuffix, propertySummary, timeAgo } from '../utils/format.js';
 
 /* ---------------- My Ads ---------------- */
 export function MyAds() {
+  const { user } = useAuth();
+  const { bi } = useLang();
+  const [limitOpen, setLimitOpen] = useState(false);
   const [items, setItems] = useState(null);
   const [tab, setTab] = useState('all');
 
@@ -23,14 +29,15 @@ export function MyAds() {
     try {
       const { data } = await api.patch(`/properties/${id}/status`, { status });
       setItems((list) => list.map((p) => (p._id === id ? { ...p, status: data.property.status } : p)));
-      toast.success(status === 'sold' ? 'Marked as sold · ಅಭಿನಂದನೆಗಳು! 🎉' : status === 'active' ? 'Ad is live again' : 'Ad hidden');
+      toast.success(status === 'sold' ? `${bi('Marked as sold', 'ಅಭಿನಂದನೆಗಳು!')} 🎉` : status === 'active' ? 'Ad is live again' : 'Ad hidden');
     } catch (err) {
-      toast.error(errMsg(err));
+      if (errCode(err) === 'POST_LIMIT') setLimitOpen(true);
+      else toast.error(errMsg(err));
     }
   };
 
   const remove = async (id) => {
-    if (!window.confirm('Delete this ad permanently? · ಈ ಜಾಹೀರಾತನ್ನು ಅಳಿಸಬೇಕೆ?')) return;
+    if (!window.confirm(bi('Delete this ad permanently?', 'ಈ ಜಾಹೀರಾತನ್ನು ಅಳಿಸಬೇಕೆ?'))) return;
     try {
       await api.delete(`/properties/${id}`);
       setItems((list) => list.filter((p) => p._id !== id));
@@ -43,6 +50,7 @@ export function MyAds() {
   if (!items) return <Loader full />;
   const shown = tab === 'all' ? items : items.filter((p) => p.status === tab);
   const count = (s) => items.filter((p) => p.status === s).length;
+  const used = adsInUse(items);
 
   return (
     <div className="container section">
@@ -50,6 +58,18 @@ export function MyAds() {
         <h1>My Ads <small className="kn">ನನ್ನ ಜಾಹೀರಾತುಗಳು</small></h1>
         <Link to="/post" className="btn btn-primary"><FaPlus /> Post new</Link>
       </div>
+      {hasPostLimit(user) && (
+        <div className="limit-note">
+          <p>
+            <b>{used} of {USER_POST_LIMIT}</b> ads used on your user account.{' '}
+            {used >= USER_POST_LIMIT ? 'Mark one as sold or delete it to post another.' : 'Sold and deleted ads don’t count, hidden ads do.'}
+          </p>
+          <button type="button" className="link-btn" onClick={() => setLimitOpen(true)}>{bi('Need more? Become an agent', 'ಏಜೆಂಟ್ ಆಗಿ')}</button>
+        </div>
+      )}
+      <Modal open={limitOpen} onClose={() => setLimitOpen(false)} title={bi('Agent account', 'ಏಜೆಂಟ್ ಖಾತೆ')}>
+        <PostLimit full={used >= USER_POST_LIMIT} onSwitched={() => setLimitOpen(false)} onManage={() => setLimitOpen(false)} />
+      </Modal>
       <div className="segmented" style={{ marginBottom: 16 }}>
         <button type="button" className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>All ({items.length})</button>
         <button type="button" className={tab === 'active' ? 'on' : ''} onClick={() => setTab('active')}>Active ({count('active')})</button>
@@ -72,7 +92,7 @@ export function MyAds() {
                 <div className="ad-badges">
                   <ListingBadge type={p.listingType} />
                   <span className={`badge badge-status-${p.status}`}>
-                    {{ active: 'Active · ಸಕ್ರಿಯ', sold: 'Sold · ಮಾರಾಟವಾಗಿದೆ', inactive: 'Hidden · ಮರೆಮಾಡಲಾಗಿದೆ' }[p.status]}
+                    {{ active: bi('Active', 'ಸಕ್ರಿಯ'), sold: bi('Sold', 'ಮಾರಾಟವಾಗಿದೆ'), inactive: bi('Hidden', 'ಮರೆಮಾಡಲಾಗಿದೆ') }[p.status]}
                   </span>
                   {p.adminHidden && <span className="badge badge-danger">Hidden by admin</span>}
                 </div>
@@ -121,7 +141,7 @@ export function Favorites() {
           <Link to="/properties" className="btn btn-primary">Browse properties</Link>
         </EmptyState>
       ) : (
-        <div className="grid-cards">{visible.map((p) => <PropertyCard key={p._id} property={p} />)}</div>
+        <div className="grid-cards">{visible.map((p, i) => <PropertyCard key={p._id} property={p} tone={i} />)}</div>
       )}
     </div>
   );
@@ -130,8 +150,9 @@ export function Favorites() {
 /* ---------------- Profile ---------------- */
 export function Profile() {
   const { user, updateProfile } = useAuth();
+  const { bi, tr } = useLang();
   const { districts } = useLocations();
-  const [form, setForm] = useState({ name: user.name, phone: user.phone || '', email: user.email || '', district: user.district || '' });
+  const [form, setForm] = useState({ name: user.name, phone: user.phone || '', email: user.email || '', district: user.district || '', accountType: user.accountType || 'user' });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
   const [busy, setBusy] = useState(false);
 
@@ -144,7 +165,7 @@ export function Profile() {
     setBusy(true);
     try {
       await updateProfile({ ...form, email: form.email.trim() });
-      toast.success('Profile saved · ಉಳಿಸಲಾಗಿದೆ');
+      toast.success(bi('Profile saved', 'ಉಳಿಸಲಾಗಿದೆ'));
     } catch (err) {
       toast.error(errMsg(err));
     } finally {
@@ -171,7 +192,7 @@ export function Profile() {
       <div className="card profile-head">
         <Avatar user={user} size={72} />
         <div>
-          <h1>ನಮಸ್ಕಾರ, {user.name}!</h1>
+          <h1>{tr('Hello', 'ನಮಸ್ಕಾರ')}, {user.name}!</h1>
           <p className="muted">{[user.phone && `+91 ${user.phone}`, user.email].filter(Boolean).join(' · ')} · Member since {new Date(user.createdAt).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</p>
           <Link to={`/user/${user._id}`} className="link-btn">View my public profile →</Link>
         </div>
@@ -201,10 +222,16 @@ export function Profile() {
             <span className="field-label">Home district <small className="kn">ಜಿಲ್ಲೆ</small></span>
             <select className="input" value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })}>
               <option value="">Select</option>
-              {districts.map((d) => <option key={d.name} value={d.name}>{d.name} · {d.kn}</option>)}
+              {districts.map((d) => <option key={d.name} value={d.name}>{bi(d.name, d.kn)}</option>)}
             </select>
           </label>
-          <button type="submit" className="btn btn-primary" disabled={busy}>Save · ಉಳಿಸಿ</button>
+          {user.role !== 'admin' && (
+            <div className="field">
+              <span className="field-label">Account type <small className="kn">ಖಾತೆಯ ಪ್ರಕಾರ</small></span>
+              <AccountTypePicker legend={false} value={form.accountType} onChange={(accountType) => setForm({ ...form, accountType })} />
+            </div>
+          )}
+          <button type="submit" className="btn btn-primary" disabled={busy}>{bi('Save', 'ಉಳಿಸಿ')}</button>
         </form>
 
         <form className="card" onSubmit={savePassword}>
@@ -228,6 +255,7 @@ export function Profile() {
 
 /* ---------------- Public seller profile ---------------- */
 export function SellerProfile() {
+  const { bi } = useLang();
   const { id } = useParams();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
@@ -242,6 +270,7 @@ export function SellerProfile() {
         <Avatar user={data.user} size={72} />
         <div>
           <h1>{data.user.name}</h1>
+          {SELLER_TYPES[data.user.type] && <span className="badge badge-soft">{bi(SELLER_TYPES[data.user.type].en, SELLER_TYPES[data.user.type].kn)}</span>}
           <p className="muted">
             Member since {new Date(data.user.createdAt).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}
             {data.user.district ? ` · ${data.user.district}` : ''} · {data.items.length} active ads
@@ -251,7 +280,7 @@ export function SellerProfile() {
       {data.items.length === 0 ? (
         <EmptyState title="No active ads" kn="ಸಕ್ರಿಯ ಜಾಹೀರಾತುಗಳಿಲ್ಲ" />
       ) : (
-        <div className="grid-cards">{data.items.map((p) => <PropertyCard key={p._id} property={p} />)}</div>
+        <div className="grid-cards">{data.items.map((p, i) => <PropertyCard key={p._id} property={p} tone={i} />)}</div>
       )}
     </div>
   );
@@ -259,10 +288,11 @@ export function SellerProfile() {
 
 /* ---------------- 404 ---------------- */
 export function NotFound() {
+  const { bi } = useLang();
   return (
     <div className="container section">
       <EmptyState icon="🧭" title="Page not found" kn="ಕ್ಷಮಿಸಿ, ಈ ಪುಟ ಸಿಗಲಿಲ್ಲ">
-        <Link to="/" className="btn btn-primary">Go home · ಮುಖಪುಟ</Link>
+        <Link to="/" className="btn btn-primary">{bi('Go home', 'ಮುಖಪುಟ')}</Link>
       </EmptyState>
     </div>
   );

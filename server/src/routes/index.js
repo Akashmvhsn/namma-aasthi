@@ -36,6 +36,7 @@ router.get('/meta/stats', getStats);
 // Properties — browsing is public, posting/contact needs login
 router.get('/properties', props.listProperties);
 router.get('/properties/mine', protect, props.myProperties);
+router.get('/properties/quota', protect, props.getQuota);
 router.get('/properties/:id', optionalAuth, props.getProperty);
 router.get('/properties/:id/similar', props.similarProperties);
 router.get('/properties/:id/contact', protect, props.getContact);

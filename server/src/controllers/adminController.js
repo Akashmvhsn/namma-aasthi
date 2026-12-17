@@ -22,12 +22,13 @@ const oid = (id, what = 'Item') => {
 export const stats = asyncHandler(async (_req, res) => {
   const weekAgo = new Date(Date.now() - 7 * 86400000);
   const [
-    users, admins, blocked, newUsers,
+    users, admins, agents, blocked, newUsers,
     byStatus, hidden, newListings, byCategory, byDistrict, byListingType,
     conversations, messages, messagesWeek,
   ] = await Promise.all([
     User.countDocuments(),
     User.countDocuments({ role: 'admin' }),
+    User.countDocuments({ accountType: 'agent', role: { $ne: 'admin' } }),
     User.countDocuments({ blocked: true }),
     User.countDocuments({ createdAt: { $gte: weekAgo } }),
     Property.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
@@ -61,7 +62,7 @@ export const stats = asyncHandler(async (_req, res) => {
 
   res.json({
     storage: { mediaStore: mediaStore(), mediaFiles: media?.files || 0, mediaBytes: media?.bytes || 0, s3, dbBytes },
-    users: { total: users, admins, blocked, newThisWeek: newUsers },
+    users: { total: users, admins, agents, blocked, newThisWeek: newUsers },
     listings: {
       total: (status.active || 0) + (status.sold || 0) + (status.inactive || 0),
       active: status.active || 0,
@@ -89,7 +90,7 @@ export const listProperties = asyncHandler(async (req, res) => {
   if (q.q && String(q.q).trim()) {
     const rx = new RegExp(escapeRegex(String(q.q).trim().slice(0, 80)), 'i');
     const owners = await User.find({ $or: [{ name: rx }, { email: rx }] }).select('_id').limit(200).lean();
-    filter.$and = [{ $or: [{ title: rx }, { 'location.locality': rx }, { 'location.taluk': rx }, { owner: { $in: owners.map((o) => o._id) } }] }];
+    filter.$and = [{ $or: [{ title: rx }, { 'location.locality': rx }, { 'location.taluk': rx }, { 'location.pincode': rx }, { owner: { $in: owners.map((o) => o._id) } }] }];
   }
   const [items, total] = await Promise.all([
     Property.find(filter)
@@ -131,12 +132,14 @@ export const deleteProperty = asyncHandler(async (req, res) => {
   res.json({ ok: true });
 });
 
-/** GET /api/admin/users?q&role&blocked&page&limit */
+/** GET /api/admin/users?q&role(user|agent|admin)&blocked&page&limit */
 export const listUsers = asyncHandler(async (req, res) => {
   const q = req.query;
   const { limit, page: p, skip } = page(q);
   const filter = {};
   if (q.role === 'admin' || q.role === 'user') filter.role = q.role;
+  if (q.role === 'user') filter.accountType = { $ne: 'agent' };
+  if (q.role === 'agent') Object.assign(filter, { role: 'user', accountType: 'agent' });
   if (q.blocked === 'true') filter.blocked = true;
   if (q.blocked === 'false') filter.blocked = { $ne: true };
   if (q.q && String(q.q).trim()) {

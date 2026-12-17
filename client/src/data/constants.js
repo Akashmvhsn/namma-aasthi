@@ -124,6 +124,15 @@ export const SORTS = [
   { value: 'nearest', en: 'Nearest (radius search)' },
 ];
 
+// Who posted an ad, as the API reports it in owner.type. 'admin' is left out on purpose: those ads don't say who posted them.
+export const SELLER_TYPES = {
+  user: { en: 'Owner', kn: 'ಮಾಲೀಕರು' },
+  agent: { en: 'Agent', kn: 'ಏಜೆಂಟ್' },
+};
+
+// A "user" (owner) account can have this many available ads at a time; agents have no limit. Keep in sync with the server.
+export const USER_POST_LIMIT = 3;
+
 export const MIN_IMAGES = 2;
 export const MAX_IMAGES = 10;
 export const MAX_IMAGE_MB = 10;

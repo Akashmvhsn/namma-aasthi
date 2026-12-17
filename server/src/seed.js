@@ -9,6 +9,7 @@ import { connectDB } from './config/db.js';
 import User from './models/User.js';
 import Property from './models/Property.js';
 import { DISTRICTS } from './data/karnataka.js';
+import { HOT_AREAS } from './data/hotAreas.js';
 
 const DEMO_EMAIL = 'demo@nammaaasthi.local';
 const DEMO_PHONE = '6000000001';
@@ -21,16 +22,18 @@ const DIMS = [[20, 30], [30, 40], [30, 50], [40, 60], [50, 80]];
 const CROPS = ['Coconut, arecanut', 'Paddy, sugarcane', 'Ragi, maize', 'Coffee, pepper', 'Mango orchard', 'Jowar, toor dal', 'Cotton, groundnut'];
 
 function makeListing(owner) {
-  const d = pick(DISTRICTS);
-  const taluk = pick(d.taluks);
+  // about half of the ads are in hot areas, so the area and pincode filters have something to show
+  const hot = Math.random() < 0.5 ? pick(HOT_AREAS) : null;
+  const d = DISTRICTS.find((x) => x.name === hot?.district) || pick(DISTRICTS);
+  const taluk = hot?.taluk || pick(d.taluks);
   const category = pick(['apartment', 'apartment', 'house', 'house', 'villa', 'plot', 'plot', 'agricultural', 'agricultural', 'agricultural']);
   const listingType = ['agricultural', 'plot'].includes(category) ? pick(['sale', 'sale', 'lease']) : pick(['sale', 'rent', 'lease']);
   const base = {
     owner,
     listingType,
     category,
-    location: { district: d.name, taluk, locality: pick(LOCALITIES) },
-    geo: { type: 'Point', coordinates: [jitter(d.lng), jitter(d.lat)] },
+    location: { district: d.name, taluk, locality: hot?.name || pick(LOCALITIES), pincode: hot?.pincode },
+    geo: { type: 'Point', coordinates: hot ? [jitter(hot.lng, 0.01), jitter(hot.lat, 0.01)] : [jitter(d.lng), jitter(d.lat)] },
     images: [],
     contactPhone: DEMO_PHONE,
     views: between(0, 400),
@@ -107,7 +110,7 @@ async function run() {
   }
 
   if (!user) {
-    user = await User.create({ name: 'Demo Seller', email: DEMO_EMAIL, password: 'demo1234', phone: DEMO_PHONE });
+    user = await User.create({ name: 'Demo Seller', email: DEMO_EMAIL, password: 'demo1234', phone: DEMO_PHONE, accountType: 'agent' });
   }
   const docs = Array.from({ length: 60 }, () => makeListing(user._id));
   await Property.insertMany(docs);

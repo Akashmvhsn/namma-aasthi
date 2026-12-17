@@ -1,8 +1,10 @@
 export class ApiError extends Error {
-  constructor(status, message, details) {
+  /** `code`: optional machine-readable reason, so the website can react to it (e.g. POST_LIMIT). */
+  constructor(status, message, details, code) {
     super(message);
     this.status = status;
     this.details = details;
+    this.apiCode = code;
   }
 }
 

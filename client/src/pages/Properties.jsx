@@ -9,10 +9,12 @@ import PropertyCard from '../components/PropertyCard.jsx';
 import ResultsMap from '../components/ResultsMap.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
 import { EmptyState, Loader, Pagination } from '../components/Common.jsx';
+import { bi, useLang } from '../context/LangContext.jsx';
 import {
   AGE_MAP, AREA_UNIT_MAP, BHK_MAP, CATEGORY_MAP, FACING_MAP, LISTING_MAP, SORTS,
 } from '../data/constants.js';
 import { formatPrice } from '../utils/format.js';
+import { areaLabel } from '../utils/areas.js';
 
 const PAGE_SIZE = 12;
 
@@ -32,11 +34,16 @@ function toApiParams(f) {
 
 const clean = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== '' && v != null));
 
-function activeChips(f) {
+function activeChips(f, areas) {
   const chips = [];
   const csvLabels = (v, map, key = 'en') => v.split(',').map((x) => map[x]?.[key] || map[x]?.label || x).join(', ');
   if (f.q) chips.push({ label: `“${f.q}”`, keys: ['q'] });
-  if (f.listingType) chips.push({ label: `${LISTING_MAP[f.listingType]?.en} · ${LISTING_MAP[f.listingType]?.kn}`, keys: ['listingType'] });
+  if (f.listingType) chips.push({ label: bi(LISTING_MAP[f.listingType]?.en, LISTING_MAP[f.listingType]?.kn), keys: ['listingType'] });
+  areas.forEach((a) => {
+    const rest = areas.filter((x) => x !== a).map((x) => x.id).join(',');
+    chips.push({ label: `${a.name} ${a.pincode}`, keys: ['area'], patch: { area: rest } });
+  });
+  if (f.pincode) chips.push({ label: `${bi('Pincode', 'ಪಿನ್ ಕೋಡ್')} ${f.pincode}`, keys: ['pincode'] });
   if (f.district) chips.push({ label: f.district, keys: ['district', 'taluk'] });
   if (f.taluk) chips.push({ label: `${f.taluk} taluk`, keys: ['taluk'] });
   if (f.lat && f.lng) chips.push({ label: `${f.radius || 10} km around ${f.place || 'point'}`, keys: ['lat', 'lng', 'radius', 'place'] });
@@ -55,11 +62,25 @@ function activeChips(f) {
   return chips;
 }
 
+/** Page title: where the visitor is looking. */
+function placeName(f, areas, district) {
+  if (areas.length === 1) return bi(areaLabel(areas[0]), areas[0].kn);
+  if (areas.length > 1) {
+    // one name in several cities: "Vidyanagar (Dharwad, Davanagere, Shivamogga)"
+    if (areas.every((a) => a.name === areas[0].name)) return `${bi(areas[0].name, areas[0].kn)} (${areas.map((a) => a.district).join(', ')})`;
+    return areas.length > 3 ? `${areas.length} areas` : areas.map((a) => a.name).join(', ');
+  }
+  if (f.pincode) return `${bi('Pincode', 'ಪಿನ್ ಕೋಡ್')} ${f.pincode}`;
+  if (f.taluk) return `${f.taluk}, ${f.district}`;
+  return district ? bi(district.name, district.kn) : bi('All of Karnataka', 'ಕರ್ನಾಟಕ');
+}
+
 export default function Properties() {
   const [params, setParams] = useSearchParams();
   const key = params.toString();
   const filters = useMemo(() => Object.fromEntries(new URLSearchParams(key).entries()), [key]);
-  const { getDistrict } = useLocations();
+  const { getDistrict, hotAreas } = useLocations();
+  useLang();
   const [data, setData] = useState({ items: [], total: 0, pages: 0, page: 1 });
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState('grid');
@@ -90,16 +111,14 @@ export default function Properties() {
   const applyFilters = (f) => setParams(clean({ q: filters.q, sort: filters.sort, ...f }));
   const removeKeys = (keys) => update(Object.fromEntries(keys.map((k) => [k, ''])));
 
-  const chips = activeChips(filters);
+  const areaIds = (filters.area || '').split(',');
+  const areas = hotAreas.filter((a) => areaIds.includes(a.id));
+  const chips = activeChips(filters, areas);
   const district = getDistrict(filters.district);
   const hasGeo = filters.lat && filters.lng;
   const centre = hasGeo ? { lat: Number(filters.lat), lng: Number(filters.lng) } : null;
 
-  const heading = filters.taluk
-    ? `${filters.taluk}, ${filters.district}`
-    : district
-      ? `${district.name} · ${district.kn}`
-      : 'All of Karnataka · ಕರ್ನಾಟಕ';
+  const heading = placeName(filters, areas, district);
 
   return (
     <div className="container browse">
@@ -114,7 +133,7 @@ export default function Properties() {
             <h1>{heading}</h1>
             <p className="muted">
               {loading ? 'Searching…' : `${data.total.toLocaleString('en-IN')} properties found`}
-              <span className="kn"> · {loading ? 'ಹುಡುಕಲಾಗುತ್ತಿದೆ' : `${data.total} ಆಸ್ತಿಗಳು ಲಭ್ಯ`}</span>
+              <span className="kn kn-sep">{loading ? 'ಹುಡುಕಲಾಗುತ್ತಿದೆ' : `${data.total} ಆಸ್ತಿಗಳು ಲಭ್ಯ`}</span>
             </p>
           </div>
           <div className="browse-tools">
@@ -136,7 +155,7 @@ export default function Properties() {
         {chips.length > 0 && (
           <div className="active-chips">
             {chips.map((c) => (
-              <button type="button" key={c.label + c.keys[0]} className="chip on" onClick={() => removeKeys(c.keys)}>
+              <button type="button" key={c.label + c.keys[0]} className="chip on" onClick={() => (c.patch ? update(c.patch) : removeKeys(c.keys))}>
                 {c.label} <FaTimes />
               </button>
             ))}
@@ -148,14 +167,14 @@ export default function Properties() {
           <Loader />
         ) : data.items.length === 0 ? (
           <EmptyState icon="🔍" title="No properties match your filters" kn="ಯಾವುದೇ ಆಸ್ತಿ ಸಿಕ್ಕಿಲ್ಲ — ಫಿಲ್ಟರ್ ಬದಲಿಸಿ ನೋಡಿ">
-            <p className="muted">Try a bigger radius, another taluk or a wider price range.</p>
+            <p className="muted">Try a nearby area or pincode, a bigger radius or a wider price range.</p>
             <button type="button" className="btn btn-outline" onClick={() => setParams({})}>Clear filters</button>
           </EmptyState>
         ) : view === 'map' ? (
           <ResultsMap items={data.items} centre={centre} radiusKm={hasGeo ? Number(filters.radius) || 10 : null} />
         ) : (
           <div className="grid-cards">
-            {data.items.map((p) => <PropertyCard key={p._id} property={p} />)}
+            {data.items.map((p, i) => <PropertyCard key={p._id} property={p} tone={i} />)}
           </div>
         )}
 

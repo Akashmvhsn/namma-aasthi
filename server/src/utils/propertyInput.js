@@ -16,6 +16,9 @@ const bool = (v) => v === true || v === 'true' || v === 1 || v === '1';
 const oneOf = (v, list) => (list.includes(v) ? v : undefined);
 const listOf = (v, list) => (Array.isArray(v) ? [...new Set(v.filter((x) => list.includes(x)))] : []);
 
+/** Karnataka pincodes run from 56xxxx to 59xxxx. */
+export const PINCODE_RX = /^5[6-9]\d{4}$/;
+
 export const normalisePhone = (raw) => {
   const digits = String(raw || '').replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
   return /^[6-9]\d{9}$/.test(digits) ? digits : null;
@@ -112,13 +115,14 @@ export function parsePropertyInput(raw = {}, { currentCategory } = {}) {
   const locality = str(loc.locality, 100);
   if (locality.length < 2) errors.push('Enter the locality / village name');
   const pincode = str(loc.pincode, 6);
-  if (pincode && !/^5[6-9]\d{4}$/.test(pincode)) errors.push('Enter a valid Karnataka pincode (starts with 56-59)');
+  if (!pincode) errors.push('Enter the 6-digit pincode');
+  else if (!PINCODE_RX.test(pincode)) errors.push('Enter a valid Karnataka pincode (starts with 56-59)');
   d.location = {
     district: district?.name,
     taluk,
     locality,
     address: str(loc.address, 300) || undefined,
-    pincode: pincode || undefined,
+    pincode,
   };
 
   // Map pin is optional. Without one, use the approximate point the client sent (taluk centre),

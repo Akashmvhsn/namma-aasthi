@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import User from '../models/User.js';
+import User, { sellerType } from '../models/User.js';
 import Property, { PUBLIC_FILTER } from '../models/Property.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
 
@@ -30,12 +30,12 @@ export const getFavorites = asyncHandler(async (req, res) => {
 export const publicProfile = asyncHandler(async (req, res) => {
   const { id } = req.params;
   if (!mongoose.isValidObjectId(id)) throw new ApiError(404, 'User not found');
-  const user = await User.findById(id).select('name avatar createdAt district blocked').lean();
+  const user = await User.findById(id).select('name avatar createdAt district blocked role accountType').lean();
   if (!user || user.blocked) throw new ApiError(404, 'User not found');
-  delete user.blocked;
   const items = await Property.find({ owner: id, ...PUBLIC_FILTER })
     .sort({ createdAt: -1 })
     .select('-contactPhone -description')
     .lean();
-  res.json({ user, items });
+  const { blocked, role, accountType, ...shown } = user;
+  res.json({ user: { ...shown, type: sellerType(user) }, items });
 });

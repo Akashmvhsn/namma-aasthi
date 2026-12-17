@@ -35,6 +35,9 @@ api.interceptors.response.use(
   }
 );
 
+/** Machine-readable reason sent with some errors, e.g. POST_LIMIT. */
+export const errCode = (e) => e?.response?.data?.code;
+
 export const errMsg = (e) => e?.response?.data?.message || e?.message || 'Something went wrong';
 
 /** Uploaded files are stored as /uploads/xyz.jpg — prefix with the API origin when hosted separately. */

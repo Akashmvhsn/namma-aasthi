@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import { ACCOUNT_TYPES } from '../data/constants.js';
 
 const userSchema = new mongoose.Schema(
   {
@@ -11,6 +12,8 @@ const userSchema = new mongoose.Schema(
     avatar: { type: String },
     phone: { type: String, trim: true, unique: true, sparse: true }, // 10-digit Indian mobile
     district: { type: String },
+    // Chosen at sign-up, can be switched later. Decides how many ads may be available at a time.
+    accountType: { type: String, enum: ACCOUNT_TYPES, default: 'user' },
     favorites: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Property' }],
     lastSeen: { type: Date },
     // Admins are created only via `npm run create-admin` — never through the public API.
@@ -30,6 +33,9 @@ userSchema.methods.comparePassword = function comparePassword(plain) {
   if (!this.password) return Promise.resolve(false);
   return bcrypt.compare(plain, this.password);
 };
+
+/** Who is behind an ad, as shown to buyers: 'admin', 'agent' or 'user' (owner). */
+export const sellerType = (user) => (user?.role === 'admin' ? 'admin' : user?.accountType === 'agent' ? 'agent' : 'user');
 
 userSchema.set('toJSON', {
   transform(_doc, ret) {

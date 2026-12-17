@@ -4,6 +4,7 @@ import L from 'leaflet';
 import toast from 'react-hot-toast';
 import { FaCrosshairs, FaSearch } from 'react-icons/fa';
 import { geocode, getCurrentPosition, KARNATAKA_CENTER } from '../utils/geo.js';
+import { useLang } from '../context/LangContext.jsx';
 
 export const pinIcon = L.divIcon({
   className: 'map-pin',
@@ -44,6 +45,7 @@ function FitRadius({ center, radiusKm }) {
  * value: {lat, lng} | null.  focus: {lat, lng, zoom} to move the map without placing a pin.
  */
 export default function LocationPicker({ value, onChange, focus, radiusKm, height = 340, hint = true }) {
+  const { bi, tr } = useLang();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -101,7 +103,7 @@ export default function LocationPicker({ value, onChange, focus, radiusKm, heigh
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && search(e)}
-            placeholder="Search village / area / town… ಸ್ಥಳ ಹುಡುಕಿ"
+            placeholder={tr('Search village / area / town…', 'Search village / area / town… ಸ್ಥಳ ಹುಡುಕಿ')}
             aria-label="Search a place"
           />
           <button type="button" className="btn btn-sm btn-yellow" onClick={search} disabled={busy}>
@@ -155,7 +157,7 @@ export default function LocationPicker({ value, onChange, focus, radiusKm, heigh
         <p className="picker-hint">
           {value
             ? `📍 ${value.lat.toFixed(5)}, ${value.lng.toFixed(5)} — drag the pin to adjust`
-            : 'Tap on the map to drop a pin · ನಕ್ಷೆಯ ಮೇಲೆ ಸ್ಥಳ ಆಯ್ಕೆ ಮಾಡಿ'}
+            : bi('Tap on the map to drop a pin', 'ನಕ್ಷೆಯ ಮೇಲೆ ಸ್ಥಳ ಆಯ್ಕೆ ಮಾಡಿ')}
         </p>
       )}
     </div>

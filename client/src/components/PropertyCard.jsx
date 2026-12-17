@@ -5,17 +5,19 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useRequireLogin } from '../hooks/useRequireLogin.js';
 import { errMsg, mediaUrl } from '../api/client.js';
 import { CATEGORY_MAP } from '../data/constants.js';
+import { bi, useLang } from '../context/LangContext.jsx';
 import {
   formatDistance, formatPrice, listingLabel, priceSuffix, propertySummary, timeAgo, acreGunta,
 } from '../utils/format.js';
 
 export function PlaceholderArt({ category }) {
+  const { tr } = useLang();
   const c = CATEGORY_MAP[category] || CATEGORY_MAP.house;
   const Icon = c.icon;
   return (
     <div className="placeholder-art" aria-hidden="true">
       <Icon />
-      <span className="kn">{c.kn}</span>
+      <span className="kn kn-keep">{tr(c.en, c.kn)}</span>
     </div>
   );
 }
@@ -24,12 +26,17 @@ export function ListingBadge({ type }) {
   const lt = listingLabel(type);
   return (
     <span className={`badge badge-${type}`}>
-      {lt.en} · <span className="kn">{lt.kn}</span>
+      <span>{lt.en}<span className="kn kn-sep">{lt.kn}</span></span>
     </span>
   );
 }
 
-export default function PropertyCard({ property: p }) {
+/** Soft background colours cycled across cards so neighbouring ads look different. */
+export const CARD_TONES = 6;
+const toneFromId = (id = '') => [...String(id).slice(-6)].reduce((n, ch) => n + ch.charCodeAt(0), 0) % CARD_TONES;
+
+export default function PropertyCard({ property: p, tone }) {
+  useLang(); // re-render the Kannada/English labels when the language changes
   const { isFavorite, toggleFavorite } = useAuth();
   const requireLogin = useRequireLogin();
   const fav = isFavorite(p._id);
@@ -42,18 +49,18 @@ export default function PropertyCard({ property: p }) {
     if (!requireLogin('Login to save favourites')) return;
     try {
       const now = await toggleFavorite(p._id);
-      toast.success(now ? 'Saved · ಮೆಚ್ಚಿನವುಗಳಿಗೆ ಸೇರಿಸಲಾಗಿದೆ' : 'Removed from favourites');
+      toast.success(now ? bi('Saved', 'ಮೆಚ್ಚಿನವುಗಳಿಗೆ ಸೇರಿಸಲಾಗಿದೆ') : 'Removed from favourites');
     } catch (err) {
       toast.error(errMsg(err));
     }
   };
 
   return (
-    <Link to={`/property/${p._id}`} className="pcard">
+    <Link to={`/property/${p._id}`} className={`pcard tone-${(tone ?? toneFromId(p._id)) % CARD_TONES}`}>
       <div className="pcard-media">
         {cover ? <img src={mediaUrl(cover)} alt={p.title} loading="lazy" /> : <PlaceholderArt category={p.category} />}
         <ListingBadge type={p.listingType} />
-        {p.status === 'sold' && <span className="pcard-sold">SOLD · <span className="kn">ಮಾರಾಟವಾಗಿದೆ</span></span>}
+        {p.status === 'sold' && <span className="pcard-sold">SOLD<span className="kn kn-sep">ಮಾರಾಟವಾಗಿದೆ</span></span>}
         <button
           type="button"
           className={`fav-btn ${fav ? 'on' : ''}`}

@@ -1,4 +1,5 @@
 import { AREA_UNIT_MAP, BHK_MAP, CATEGORY_MAP, LISTING_MAP } from '../data/constants.js';
+import { bi } from '../context/LangContext.jsx';
 
 const round = (v, d = 2) => {
   const p = 10 ** d;
@@ -64,8 +65,8 @@ export function formatDay(date) {
   const d = new Date(date);
   const today = new Date();
   const yest = new Date(Date.now() - 86400000);
-  if (d.toDateString() === today.toDateString()) return 'Today · ಇಂದು';
-  if (d.toDateString() === yest.toDateString()) return 'Yesterday · ನಿನ್ನೆ';
+  if (d.toDateString() === today.toDateString()) return bi('Today', 'ಇಂದು');
+  if (d.toDateString() === yest.toDateString()) return bi('Yesterday', 'ನಿನ್ನೆ');
   return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 }
 

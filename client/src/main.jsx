@@ -7,22 +7,25 @@ import './index.css';
 import App from './App.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { SocketProvider } from './context/SocketContext.jsx';
+import { LangProvider } from './context/LangContext.jsx';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
-      <AuthProvider>
-        <SocketProvider>
-          <App />
-          <Toaster
-            position="top-center"
-            toastOptions={{
-              style: { fontFamily: 'var(--font)', borderRadius: 12, border: '1px solid var(--line)' },
-              success: { iconTheme: { primary: '#1F8A4C', secondary: '#fff' } },
-            }}
-          />
-        </SocketProvider>
-      </AuthProvider>
+      <LangProvider>
+        <AuthProvider>
+          <SocketProvider>
+            <App />
+            <Toaster
+              position="top-center"
+              toastOptions={{
+                style: { fontFamily: 'var(--font)', borderRadius: 12, border: '1px solid var(--line)' },
+                success: { iconTheme: { primary: '#1F8A4C', secondary: '#fff' } },
+              }}
+            />
+          </SocketProvider>
+        </AuthProvider>
+      </LangProvider>
     </BrowserRouter>
   </React.StrictMode>
 );

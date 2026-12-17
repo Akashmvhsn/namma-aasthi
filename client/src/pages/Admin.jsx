@@ -257,7 +257,7 @@ function Overview({ onOpen }) {
       </div>
 
       <p className="admin-sub muted">
-        {s.users.admins} admin{s.users.admins === 1 ? '' : 's'} · {s.users.blocked} blocked user{s.users.blocked === 1 ? '' : 's'} · {s.listings.inactive} listings hidden by owners · {s.listings.total} listings in total
+        {s.users.admins} admin{s.users.admins === 1 ? '' : 's'} · {s.users.agents || 0} agent{s.users.agents === 1 ? '' : 's'} · {s.users.blocked} blocked user{s.users.blocked === 1 ? '' : 's'} · {s.listings.inactive} listings hidden by owners · {s.listings.total} listings in total
       </p>
 
       <div className="admin-grid">
@@ -383,7 +383,7 @@ function Listings() {
       <div className="admin-filters">
         <div className="admin-search">
           <FaSearch aria-hidden="true" />
-          <input value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="Search title, locality, taluk, owner name / mobile / email" aria-label="Search listings" />
+          <input value={qInput} onChange={(e) => setQInput(e.target.value)} placeholder="Search title, locality, taluk, pincode, owner name / email" aria-label="Search listings" />
         </div>
         <select className="input input-sm" value={status} onChange={(e) => setFilter({ status: e.target.value })} aria-label="Status">
           <option value="">Any status</option>
@@ -525,7 +525,8 @@ function Users({ me }) {
         </div>
         <select className="input input-sm" value={role} onChange={(e) => setFilter({ role: e.target.value })} aria-label="Role">
           <option value="">Any role</option>
-          <option value="user">Users</option>
+          <option value="user">Users (owners)</option>
+          <option value="agent">Agents</option>
           <option value="admin">Admins</option>
         </select>
         <select className="input input-sm" value={blocked} onChange={(e) => setFilter({ blocked: e.target.value })} aria-label="Account status">
@@ -562,7 +563,7 @@ function Users({ me }) {
                     <td className="num">{u.activeListings}<small className="muted"> / {u.listings}</small></td>
                     <td>
                       <span className="cell-stack">
-                        <span className={`badge ${u.role === 'admin' ? 'badge-admin' : 'badge-soft'}`}>{u.role === 'admin' ? 'Admin' : 'User'}</span>
+                        <span className={`badge ${u.role === 'admin' ? 'badge-admin' : 'badge-soft'}`}>{u.role === 'admin' ? 'Admin' : u.accountType === 'agent' ? 'Agent' : 'User'}</span>
                         {u.blocked && <span className="badge badge-danger" title={u.blockedReason}>Blocked</span>}
                       </span>
                     </td>

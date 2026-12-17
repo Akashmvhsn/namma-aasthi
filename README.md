@@ -9,14 +9,18 @@ The theme uses the yellow–red Kannada flag colours, with Kannada labels and ro
 |---|---|
 | **Browse without login** | Home, search, filters, property details, seller profiles |
 | **Login required for** | Posting ads, chat, seeing the seller's phone number, favourites |
-| **Sign-up** | Name + **mobile number (mandatory)** + email (optional) + password |
+| **Sign-up** | **User** or **Agent** account, name + **mobile number (mandatory)** + email (optional) + password |
+| **Ad limit** | A user account can have **3 available ads** at a time. Sold and deleted ads don't count, hidden ones do. For a 4th, the site offers to switch to an agent account, which has no limit. Change the number with `USER_POST_LIMIT` in both `constants.js` files |
+| **Hot areas & pincode** | 133 popular areas in 12 groups of cities, each with its pincode. Posting: tap an area and the district, taluk, locality and pincode are filled in (pincode is mandatory). Searching: by hot area, by pincode, or by district and taluk |
+| **Admin's own ads** | Ads posted by an admin show the phone number only; in-app chat is off and nothing says who posted them |
+| **EMI calculator** | On every sale ad: monthly reducing balance, loan capped by RBI's loan-to-value limits (90% up to ₹30 lakh, 80% up to ₹75 lakh, 75% above), year-by-year table. Example rates and loan periods are at the top of `client/src/utils/emi.js`; review the rates when banks change them |
 | **Sign-in** | **Mobile number OR email** with the same password |
 | **Admin panel** | Separate login at `/admin/login` and dashboard at `/admin`: overview stats, moderate (hide/unhide/delete) listings, block/unblock/delete users, grant or remove admin. Regular users get "Access denied"; every admin API is checked on the server |
 | **Post property** | Sale / Rent / Lease (ಭೋಗ್ಯ), **max 10 photos + 1 video** (photos are compressed in the browser), map pin, edit, mark sold, hide, delete |
 | **Storage** | Photos and videos go to **AWS S3** when `S3_BUCKET` is set (recommended, see 3c). Otherwise they're stored in MongoDB **GridFS** in the same Atlas database and streamed from `/api/media/:id` (with range support for video). Each file remembers where it lives, so switching storage never breaks old listings |
 | **Farmers** | Agricultural land and farm houses in **acre / gunta / cent / hectare**, water source, soil, crops, RTC/Pahani, survey no., land conversion status, price per acre |
 | **Filters** | District (all 31) → Taluk (239), **radius around a point** (near me / pick on map / taluk centre), price, property age, site dimension (30×40…), area range in any unit, BHK (1RK…5+BHK), category, Sale/Rent/Lease, facing |
-| **Chat** | Real-time buyer ↔ seller chat per property: typing indicator, read receipts ✓✓, online status, unread badges, Kannada quick replies, toast notifications |
+| **Chat** | (Not on ads posted by an admin.) Real-time buyer ↔ seller chat per property: typing indicator, read receipts ✓✓, online status, unread badges, Kannada quick replies, toast notifications |
 | **Extras** | Map view of results, favourites, similar properties, WhatsApp share, safety tips (Khata/RTC/EC), mobile bottom navigation |
 
 ## 1. Setup
@@ -164,9 +168,11 @@ server/src
   index.js               HTTP + Socket.IO bootstrap
   app.js                 Express app (helmet, cors, routes, serves client/dist)
   data/karnataka.js      31 districts, taluks, HQ coordinates
+  data/hotAreas.js       hot cities and areas with pincodes and map positions
   data/constants.js      enums, area-unit conversions (1 acre = 40 gunta = 43,560 sq.ft)
   models/                User (role, blocked), Property (2dsphere geo index, moderation flags), Conversation, Message
   controllers/           auth (phone/email login), property (filters + $geoNear radius search), user, chat, meta, admin
+  services/postingService  how many ads an account may still post
   services/chatService   send / mark-read + socket emits / force-disconnect
   socket/index.js        JWT-authenticated sockets: messages, typing, presence
   middleware/            auth (protect / optionalAuth / requireAdmin), multer upload (10 images + 1 video), errors
@@ -183,12 +189,13 @@ client/src
 
 | Method | Path | Auth |
 |---|---|---|
-| POST | `/api/auth/register` `{ name, phone, email?, password }` | – |
+| POST | `/api/auth/register` `{ name, phone, email?, password, accountType?: user or agent }` | – |
 | POST | `/api/auth/login` `{ identifier: phone or email, password }` | – |
 | GET/PUT | `/api/auth/me` | ✔ |
-| GET | `/api/properties?district&taluk&listingType&category&bhk&minPrice&maxPrice&minAge&maxAge&minArea&maxArea&areaUnit&dimension&facing&lat&lng&radius&q&sort&page` | – |
+| GET | `/api/properties?area&pincode&district&taluk&listingType&category&bhk&minPrice&maxPrice&minAge&maxAge&minArea&maxArea&areaUnit&dimension&facing&lat&lng&radius&q&sort&page` | – |
 | GET | `/api/properties/:id`, `/api/properties/:id/similar` | – |
 | GET | `/api/properties/:id/contact` | ✔ |
+| GET | `/api/properties/quota` (`{ limit, used, canPost }`) | ✔ |
 | POST / PUT | `/api/properties` (`multipart: data=<json>, images[], video`) | ✔ |
 | PATCH / DELETE | `/api/properties/:id/status`, `/api/properties/:id` | owner |
 | GET/POST | `/api/users/favorites[/:propertyId]` | ✔ |
@@ -204,6 +211,7 @@ Socket events: `message:send` (with ack), `message:new`, `typing`, `conversation
 
 - Maps use free **OpenStreetMap** tiles and **Nominatim** place search (no API key). For high traffic, switch to a commercial tile or geocoding provider; their free usage policies limit heavy use.
 - Taluk list follows the latest reorganisation (31 districts including Vijayanagara and Bengaluru South (Ramanagara)). Edit `server/src/data/karnataka.js` if the government adds more taluks.
+- Pincodes were checked against the GeoNames copy of the India Post list; area positions come from OpenStreetMap. Add or change areas in `server/src/data/hotAreas.js`.
 - "Forgot password" isn't included because it needs an SMS or email provider.
 
 **ಸಿರಿಗನ್ನಡಂ ಗೆಲ್ಗೆ · ಜೈ ಕರ್ನಾಟಕ**

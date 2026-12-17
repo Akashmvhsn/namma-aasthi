@@ -9,14 +9,16 @@ import {
 } from 'react-icons/fa';
 import api, { errMsg } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { bi, useLang } from '../context/LangContext.jsx';
 import { useRequireLogin } from '../hooks/useRequireLogin.js';
+import EmiCalculator, { EmiHint } from '../components/EmiCalculator.jsx';
 import Gallery from '../components/Gallery.jsx';
 import PropertyCard, { ListingBadge } from '../components/PropertyCard.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
 import { pinIcon, TILE_ATTR, TILE_URL } from '../components/LocationPicker.jsx';
 import { Avatar, EmptyState, Loader } from '../components/Common.jsx';
 import {
-  AMENITY_MAP, CATEGORY_MAP, FACING_MAP, FURNISHING_MAP, SOIL_MAP, WATER_MAP, FARM_CATEGORIES,
+  AMENITY_MAP, CATEGORY_MAP, FACING_MAP, FURNISHING_MAP, SELLER_TYPES, SOIL_MAP, WATER_MAP, FARM_CATEGORIES,
 } from '../data/constants.js';
 import {
   acreGunta, bhkLabel, formatArea, formatPrice, pricePerUnit, priceSuffix, timeAgo,
@@ -33,12 +35,13 @@ const Fact = ({ icon: Icon, label, kn, value }) =>
     </div>
   ) : null;
 
-const yesNo = (v) => (v === true ? 'Yes · ಹೌದು' : v === false ? 'No · ಇಲ್ಲ' : null);
+const yesNo = (v) => (v === true ? bi('Yes', 'ಹೌದು') : v === false ? bi('No', 'ಇಲ್ಲ') : null);
 
 export default function PropertyDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, toggleFavorite, isFavorite } = useAuth();
+  const { tr } = useLang();
   const requireLogin = useRequireLogin();
   const [p, setP] = useState(null);
   const [error, setError] = useState('');
@@ -76,6 +79,9 @@ export default function PropertyDetail() {
   const cat = CATEGORY_MAP[p.category];
   const isFarm = FARM_CATEGORIES.includes(p.category);
   const shareUrl = window.location.href;
+  const canChat = p.chatEnabled !== false; // off for ads posted by the admin: buyers call instead
+  const byAdmin = p.owner?.type === 'admin'; // the admin's ads don't say who posted them
+  const seller = SELLER_TYPES[p.owner?.type];
 
   const startChat = async () => {
     if (!requireLogin('Login to chat with the seller')) return;
@@ -104,7 +110,7 @@ export default function PropertyDetail() {
     if (!requireLogin('Login to save favourites')) return;
     try {
       const now = await toggleFavorite(p._id);
-      toast.success(now ? 'Saved · ಮೆಚ್ಚಿನವುಗಳಿಗೆ ಸೇರಿಸಲಾಗಿದೆ' : 'Removed from favourites');
+      toast.success(now ? bi('Saved', 'ಮೆಚ್ಚಿನವುಗಳಿಗೆ ಸೇರಿಸಲಾಗಿದೆ') : 'Removed from favourites');
     } catch (err) {
       toast.error(errMsg(err));
     }
@@ -115,7 +121,7 @@ export default function PropertyDetail() {
       navigator.share({ title: p.title, url: shareUrl }).catch(() => {});
     } else {
       await navigator.clipboard?.writeText(shareUrl);
-      toast.success('Link copied · ಲಿಂಕ್ ನಕಲಿಸಲಾಗಿದೆ');
+      toast.success(bi('Link copied', 'ಲಿಂಕ್ ನಕಲಿಸಲಾಗಿದೆ'));
     }
   };
 
@@ -123,14 +129,14 @@ export default function PropertyDetail() {
     try {
       const { data } = await api.patch(`/properties/${p._id}/status`, { status });
       setP((x) => ({ ...x, status: data.property.status }));
-      toast.success(status === 'sold' ? 'Marked as sold · ಅಭಿನಂದನೆಗಳು! 🎉' : 'Ad is active again');
+      toast.success(status === 'sold' ? `${bi('Marked as sold', 'ಅಭಿನಂದನೆಗಳು!')} 🎉` : 'Ad is active again');
     } catch (err) {
       toast.error(errMsg(err));
     }
   };
 
   const remove = async () => {
-    if (!window.confirm('Delete this ad permanently? · ಈ ಜಾಹೀರಾತನ್ನು ಅಳಿಸಬೇಕೆ?')) return;
+    if (!window.confirm(bi('Delete this ad permanently?', 'ಈ ಜಾಹೀರಾತನ್ನು ಅಳಿಸಬೇಕೆ?'))) return;
     try {
       await api.delete(`/properties/${p._id}`);
       toast.success('Ad deleted');
@@ -141,8 +147,8 @@ export default function PropertyDetail() {
   };
 
   const ageText = p.constructionStatus === 'under_construction'
-    ? 'Under construction · ನಿರ್ಮಾಣ ಹಂತದಲ್ಲಿ'
-    : p.ageYears != null ? (p.ageYears < 1 ? 'New · ಹೊಸದು' : `${p.ageYears} years`) : null;
+    ? bi('Under construction', 'ನಿರ್ಮಾಣ ಹಂತದಲ್ಲಿ')
+    : p.ageYears != null ? (p.ageYears < 1 ? bi('New', 'ಹೊಸದು') : `${p.ageYears} years`) : null;
 
   return (
     <div className="container detail">
@@ -165,16 +171,17 @@ export default function PropertyDetail() {
           <div className="card detail-head">
             <div className="detail-badges">
               <ListingBadge type={p.listingType} />
-              <span className="badge badge-soft">{cat?.en} · <span className="kn">{cat?.kn}</span></span>
-              {p.status === 'sold' && <span className="badge badge-sold">SOLD · ಮಾರಾಟವಾಗಿದೆ</span>}
+              <span className="badge badge-soft"><span>{cat?.en}<span className="kn kn-sep">{cat?.kn}</span></span></span>
+              {p.status === 'sold' && <span className="badge badge-sold">{bi('SOLD', 'ಮಾರಾಟವಾಗಿದೆ')}</span>}
             </div>
             <div className="detail-price">
               {formatPrice(p.price)}<small>{priceSuffix(p.listingType)}</small>
-              {p.priceNegotiable && <span className="badge badge-soft">Negotiable · ಚೌಕಾಸಿ ಸಾಧ್ಯ</span>}
+              {p.priceNegotiable && <span className="badge badge-soft">{bi('Negotiable', 'ಚೌಕಾಸಿ ಸಾಧ್ಯ')}</span>}
             </div>
             {pricePerUnit(p) && <p className="muted">{pricePerUnit(p)}</p>}
+            <EmiHint property={p} />
             {p.listingType === 'rent' && p.deposit ? <p className="muted">Deposit: {formatPrice(p.deposit)}</p> : null}
-            {p.listingType === 'lease' && <p className="muted kn">ಭೋಗ್ಯದ ಮೊತ್ತ (Lease amount, refundable at end of term)</p>}
+            {p.listingType === 'lease' && <p className="muted">{tr('Lease amount, refundable at the end of the term', <span className="kn">ಭೋಗ್ಯದ ಮೊತ್ತ (Lease amount, refundable at end of term)</span>)}</p>}
             <h1>{p.title}</h1>
             <p className="detail-loc"><FaMapMarkerAlt /> {[p.location.locality, p.location.taluk, p.location.district].join(', ')}{p.location.pincode ? ` – ${p.location.pincode}` : ''}</p>
             <p className="detail-meta muted"><FaEye /> {p.views} views · Posted {timeAgo(p.createdAt)}</p>
@@ -188,7 +195,7 @@ export default function PropertyDetail() {
               {isFarm && p.areaSqft >= 1089 && <Fact icon={FaLayerGroup} label="Extent" kn="ಎಕರೆ-ಗುಂಟೆ" value={acreGunta(p.areaSqft)} />}
               <Fact icon={FaExchangeAlt} label="Dimensions" kn="ಅಳತೆ" value={p.dimensions?.length ? `${p.dimensions.length} × ${p.dimensions.breadth} ft` : null} />
               <Fact icon={FaCalendarAlt} label="Property age" kn="ವಯಸ್ಸು" value={ageText} />
-              <Fact icon={FaCompass} label="Facing" kn="ದಿಕ್ಕು" value={p.facing ? `${FACING_MAP[p.facing]?.en} · ${FACING_MAP[p.facing]?.kn}` : null} />
+              <Fact icon={FaCompass} label="Facing" kn="ದಿಕ್ಕು" value={p.facing ? bi(FACING_MAP[p.facing]?.en, FACING_MAP[p.facing]?.kn) : null} />
               <Fact icon={FaCouch} label="Furnishing" kn="ಪೀಠೋಪಕರಣ" value={FURNISHING_MAP[p.furnishing]?.en} />
               <Fact icon={FaBath} label="Bathrooms" kn="ಸ್ನಾನಗೃಹ" value={p.bathrooms} />
               <Fact icon={FaLayerGroup} label="Floor" kn="ಮಹಡಿ" value={p.floor} />
@@ -201,11 +208,11 @@ export default function PropertyDetail() {
               <h2 className="card-title">🌾 Farm land details <small className="kn">ಕೃಷಿ ಭೂಮಿ ವಿವರ</small></h2>
               <div className="facts">
                 <Fact icon={FaTint} label="Water source" kn="ನೀರಿನ ಮೂಲ" value={p.farm.waterSource?.map((w) => WATER_MAP[w]?.en).join(', ')} />
-                <Fact icon={FaSeedling} label="Soil" kn="ಮಣ್ಣು" value={SOIL_MAP[p.farm.soilType] && `${SOIL_MAP[p.farm.soilType].en} · ${SOIL_MAP[p.farm.soilType].kn}`} />
+                <Fact icon={FaSeedling} label="Soil" kn="ಮಣ್ಣು" value={SOIL_MAP[p.farm.soilType] && bi(SOIL_MAP[p.farm.soilType].en, SOIL_MAP[p.farm.soilType].kn)} />
                 <Fact icon={FaSeedling} label="Crops grown" kn="ಬೆಳೆಗಳು" value={p.farm.crops} />
                 <Fact icon={FaRoad} label="Road access" kn="ರಸ್ತೆ ಸಂಪರ್ಕ" value={yesNo(p.farm.roadAccess)} />
                 <Fact icon={FaBolt} label="Electricity" kn="ವಿದ್ಯುತ್" value={yesNo(p.farm.electricity)} />
-                <Fact icon={FaFileAlt} label="RTC / Pahani" kn="ಪಹಣಿ" value={p.farm.rtcAvailable ? 'Available · ಲಭ್ಯ' : null} />
+                <Fact icon={FaFileAlt} label="RTC / Pahani" kn="ಪಹಣಿ" value={p.farm.rtcAvailable ? bi('Available', 'ಲಭ್ಯ') : null} />
                 <Fact icon={FaHashtag} label="Survey no." kn="ಸರ್ವೆ ನಂ." value={p.farm.surveyNumber} />
               </div>
             </div>
@@ -230,13 +237,15 @@ export default function PropertyDetail() {
             </div>
           )}
 
+          <EmiCalculator key={p._id} property={p} />
+
           {lat != null && (
             <div className="card">
               <h2 className="card-title">Location <small className="kn">ಸ್ಥಳ</small></h2>
               {p.location.address && <p className="muted">{p.location.address}</p>}
               {p.geoApprox && (
                 <p className="help">
-                  Approximate area: {p.location.taluk} taluk. The owner hasn’t pinned the exact spot, so ask them in chat.
+                  Approximate area: {p.location.taluk} taluk. The exact spot isn’t pinned, so {canChat ? 'ask in chat' : 'call and ask'}.
                 </p>
               )}
               <div className="detail-map">
@@ -251,7 +260,7 @@ export default function PropertyDetail() {
                 </MapContainer>
               </div>
               <a className="btn btn-outline btn-sm" href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`} target="_blank" rel="noreferrer">
-                Get directions · ದಾರಿ ತೋರಿಸಿ
+                {bi('Get directions', 'ದಾರಿ ತೋರಿಸಿ')}
               </a>
             </div>
           )}
@@ -263,37 +272,43 @@ export default function PropertyDetail() {
               <>
                 <h3>This is your ad <small className="kn">ನಿಮ್ಮ ಜಾಹೀರಾತು</small></h3>
                 <p className="muted">{p.views} people viewed this ad.</p>
-                <Link to={`/property/${p._id}/edit`} className="btn btn-primary btn-block"><FaEdit /> Edit ad · ತಿದ್ದು</Link>
+                <Link to={`/property/${p._id}/edit`} className="btn btn-primary btn-block"><FaEdit /> {bi('Edit ad', 'ತಿದ್ದು')}</Link>
                 {p.status === 'sold' ? (
                   <button type="button" className="btn btn-outline btn-block" onClick={() => setStatus('active')}>Mark as available again</button>
                 ) : (
                   <button type="button" className="btn btn-yellow btn-block" onClick={() => setStatus('sold')}><FaCheckCircle /> Mark as sold / rented</button>
                 )}
-                <button type="button" className="btn btn-ghost btn-block danger" onClick={remove}><FaTrash /> Delete ad · ಅಳಿಸಿ</button>
+                <button type="button" className="btn btn-ghost btn-block danger" onClick={remove}><FaTrash /> {bi('Delete ad', 'ಅಳಿಸಿ')}</button>
               </>
             ) : (
               <>
-                <Link to={`/user/${p.owner?._id}`} className="seller">
-                  <Avatar user={p.owner} size={52} />
-                  <div>
-                    <span className="muted">Posted by · ಮಾಲೀಕರು</span>
-                    <strong>{p.owner?.name}</strong>
-                    <small className="muted">Member since {new Date(p.owner?.createdAt).getFullYear()}</small>
-                  </div>
-                </Link>
-                <button type="button" className="btn btn-primary btn-block btn-lg" onClick={startChat} disabled={busy || p.status !== 'active'}>
-                  <FaComments /> Chat with seller · <span className="kn">ಚಾಟ್ ಮಾಡಿ</span>
-                </button>
+                {byAdmin ? (
+                  <h3>Interested? <small className="kn">ಆಸಕ್ತಿ ಇದೆಯೇ?</small></h3>
+                ) : (
+                  <Link to={`/user/${p.owner?._id}`} className="seller">
+                    <Avatar user={p.owner} size={52} />
+                    <div>
+                      <span className="muted">{seller ? bi(`Posted by ${seller.en.toLowerCase()}`, seller.kn) : 'Posted by'}</span>
+                      <strong>{p.owner?.name}</strong>
+                      <small className="muted">Member since {new Date(p.owner?.createdAt).getFullYear()}</small>
+                    </div>
+                  </Link>
+                )}
+                {canChat && (
+                  <button type="button" className="btn btn-primary btn-block btn-lg" onClick={startChat} disabled={busy || p.status !== 'active'}>
+                    <FaComments /> <span>Chat with seller<span className="kn kn-sep">ಚಾಟ್ ಮಾಡಿ</span></span>
+                  </button>
+                )}
                 {p.hasPhone !== false && (
                   phone ? (
                     <a className="btn btn-yellow btn-block btn-lg" href={`tel:+91${phone}`}><FaPhoneAlt /> +91 {phone.replace(/(\d{5})(\d{5})/, '$1 $2')}</a>
                   ) : (
-                    <button type="button" className="btn btn-outline btn-block" onClick={showPhone}>
-                      <FaPhoneAlt /> Show phone number · <span className="kn">ಸಂಖ್ಯೆ ತೋರಿಸಿ</span>
+                    <button type="button" className={`btn btn-block ${canChat ? 'btn-outline' : 'btn-primary'}`} onClick={showPhone}>
+                      <FaPhoneAlt /> <span>Show phone number<span className="kn kn-sep">ಸಂಖ್ಯೆ ತೋರಿಸಿ</span></span>
                     </button>
                   )
                 )}
-                {!user && <p className="help center">🔐 Login required to chat or call the seller.</p>}
+                {!user && <p className="help center">🔐 Login required to {canChat ? 'chat or call the seller' : 'see the phone number'}.</p>}
               </>
             )}
             <div className="seller-actions">
@@ -310,7 +325,7 @@ export default function PropertyDetail() {
           <div className="card safety">
             <h3><FaShieldAlt /> Safety tips <small className="kn">ಸುರಕ್ಷತಾ ಸಲಹೆಗಳು</small></h3>
             <ul>
-              <li className="kn">ಮುಂಗಡ ಹಣ ಪಾವತಿಸುವ ಮೊದಲು ಆಸ್ತಿಯನ್ನು ಖುದ್ದಾಗಿ ನೋಡಿ.</li>
+              <li>{tr('See the property in person before paying any advance.', <span className="kn">ಮುಂಗಡ ಹಣ ಪಾವತಿಸುವ ಮೊದಲು ಆಸ್ತಿಯನ್ನು ಖುದ್ದಾಗಿ ನೋಡಿ.</span>)}</li>
               <li>Verify <b>Khata, RTC/Pahani, EC</b> and sale deed at the Sub-Registrar office / Bhoomi portal.</li>
               <li>Never pay a token amount before seeing original documents.</li>
               <li>Meet in a safe public place and bring a family member.</li>
@@ -324,7 +339,7 @@ export default function PropertyDetail() {
       {similar.length > 0 && (
         <section className="section">
           <div className="section-head"><h2>Similar properties <small className="kn">ಇದೇ ರೀತಿಯ ಆಸ್ತಿಗಳು</small></h2></div>
-          <div className="grid-cards">{similar.map((s) => <PropertyCard key={s._id} property={s} />)}</div>
+          <div className="grid-cards">{similar.map((s, i) => <PropertyCard key={s._id} property={s} tone={i} />)}</div>
         </section>
       )}
     </div>

@@ -8,10 +8,12 @@ import {
   AGE_BUCKETS, AREA_UNITS, BHK_TYPES, CATEGORIES, DIMENSIONS, FACING, LISTING_TYPES,
 } from '../data/constants.js';
 import LocationPicker from './LocationPicker.jsx';
+import HotAreas from './HotAreas.jsx';
 import { Modal } from './Common.jsx';
+import { useLang } from '../context/LangContext.jsx';
 
 export const EMPTY_FILTERS = {
-  listingType: '', district: '', taluk: '', category: '', bhk: '', minPrice: '', maxPrice: '', age: '',
+  listingType: '', area: '', pincode: '', district: '', taluk: '', category: '', bhk: '', minPrice: '', maxPrice: '', age: '',
   minArea: '', maxArea: '', areaUnit: 'sqft', dimension: '', facing: '', lat: '', lng: '', radius: '', place: '',
 };
 export const FILTER_KEYS = Object.keys(EMPTY_FILTERS);
@@ -29,6 +31,7 @@ const Section = ({ title, kn, children, extra }) => (
 
 export default function FilterPanel({ filters, onApply, onClose }) {
   const { districts, getDistrict } = useLocations();
+  const { bi } = useLang();
   const [draft, setDraft] = useState({ ...EMPTY_FILTERS, ...filters });
   const [mapOpen, setMapOpen] = useState(false);
   const [mapPoint, setMapPoint] = useState(null);
@@ -44,6 +47,18 @@ export default function FilterPanel({ filters, onApply, onClose }) {
       return { ...d, [k]: (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]).join(',') };
     });
   const single = (k, v) => set(k, draft[k] === v ? '' : v);
+
+  // Hot area, pincode and district are three ways to say where, so choosing one clears the others
+  const toggleArea = ({ id }) =>
+    setDraft((d) => {
+      const ids = d.area ? d.area.split(',') : [];
+      const area = (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]).join(',');
+      return { ...d, area, pincode: '', district: '', taluk: '' };
+    });
+  const onPincode = (e) => {
+    const pincode = e.target.value.replace(/\D/g, '').slice(0, 6);
+    setDraft((d) => ({ ...d, pincode, ...(pincode ? { area: '', district: '', taluk: '' } : {}) }));
+  };
 
   const district = getDistrict(draft.district);
   const hasGeo = draft.lat !== '' && draft.lng !== '';
@@ -86,6 +101,10 @@ export default function FilterPanel({ filters, onApply, onClose }) {
   const clearRadius = () => setDraft((d) => ({ ...d, lat: '', lng: '', radius: '', place: '' }));
 
   const apply = () => {
+    if (draft.pincode && draft.pincode.length !== 6) {
+      toast.error('A pincode has 6 digits, e.g. 560066');
+      return;
+    }
     const clean = Object.fromEntries(Object.entries(draft).filter(([, v]) => v !== '' && v != null));
     if (!clean.minArea && !clean.maxArea) delete clean.areaUnit;
     onApply(clean);
@@ -104,7 +123,7 @@ export default function FilterPanel({ filters, onApply, onClose }) {
     <div className="filters">
       <div className="filters-head">
         <h3>Filters <small className="kn">ಫಿಲ್ಟರ್‌ಗಳು</small></h3>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>Reset · ಮರುಹೊಂದಿಸಿ</button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={reset}>{bi('Reset', 'ಮರುಹೊಂದಿಸಿ')}</button>
         {onClose && (
           <button type="button" className="btn btn-ghost btn-icon filters-close" onClick={onClose} aria-label="Close filters">
             <FaTimes />
@@ -124,11 +143,23 @@ export default function FilterPanel({ filters, onApply, onClose }) {
           </div>
         </Section>
 
+        <Section
+          title="Hot cities & areas"
+          kn="ಜನಪ್ರಿಯ ಪ್ರದೇಶಗಳು"
+          extra={draft.area && <button type="button" className="link-btn" onClick={() => set('area', '')}>Clear</button>}
+        >
+          <HotAreas selected={draft.area ? draft.area.split(',') : []} onPick={toggleArea} limit={6} />
+        </Section>
+
+        <Section title="Pincode" kn="ಪಿನ್ ಕೋಡ್">
+          <input className="input" inputMode="numeric" placeholder="e.g. 560066" value={draft.pincode} onChange={onPincode} aria-label="Pincode" />
+        </Section>
+
         <Section title="District" kn="ಜಿಲ್ಲೆ">
-          <select className="input" value={draft.district} onChange={(e) => setDraft((d) => ({ ...d, district: e.target.value, taluk: '' }))}>
-            <option value="">All 31 districts · ಎಲ್ಲಾ ಜಿಲ್ಲೆಗಳು</option>
+          <select className="input" value={draft.district} onChange={(e) => setDraft((d) => ({ ...d, district: e.target.value, taluk: '', area: '', pincode: '' }))}>
+            <option value="">{bi('All 31 districts', 'ಎಲ್ಲಾ ಜಿಲ್ಲೆಗಳು')}</option>
             {districts.map((d) => (
-              <option key={d.name} value={d.name}>{d.name} · {d.kn}</option>
+              <option key={d.name} value={d.name}>{bi(d.name, d.kn)}</option>
             ))}
           </select>
         </Section>
@@ -270,11 +301,11 @@ export default function FilterPanel({ filters, onApply, onClose }) {
 
       <div className="filters-foot">
         <button type="button" className="btn btn-primary btn-block" onClick={apply}>
-          Show properties · <span className="kn">ಅನ್ವಯಿಸಿ</span>
+          <span>Show properties<span className="kn kn-sep">ಅನ್ವಯಿಸಿ</span></span>
         </button>
       </div>
 
-      <Modal open={mapOpen} onClose={() => setMapOpen(false)} title="Pick a centre point · ಕೇಂದ್ರ ಸ್ಥಳ ಆಯ್ಕೆಮಾಡಿ" wide>
+      <Modal open={mapOpen} onClose={() => setMapOpen(false)} title={bi('Pick a centre point', 'ಕೇಂದ್ರ ಸ್ಥಳ ಆಯ್ಕೆಮಾಡಿ')} wide>
         <LocationPicker value={mapPoint} onChange={setMapPoint} focus={mapFocus} radiusKm={Number(draft.radius) || 10} height={380} />
         <div className="input-row" style={{ marginTop: 12 }}>
           <label className="muted" htmlFor="radius-modal">Radius: <b>{draft.radius || 10} km</b></label>

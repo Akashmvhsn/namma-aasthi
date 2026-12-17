@@ -96,6 +96,7 @@ export const PUBLIC_FILTER = { status: 'active', adminHidden: { $ne: true }, own
 propertySchema.index({ geo: '2dsphere' });
 propertySchema.index({ status: 1, createdAt: -1 });
 propertySchema.index({ 'location.district': 1, 'location.taluk': 1, status: 1 });
+propertySchema.index({ 'location.pincode': 1, status: 1 });
 propertySchema.index({ price: 1 });
 
 propertySchema.pre('validate', function normaliseArea() {
