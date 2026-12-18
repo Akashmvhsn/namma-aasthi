@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { QUOTES } from '../data/quotes.js';
 import { useLang } from '../context/LangContext.jsx';
+import { useFeatures } from '../context/FeaturesContext.jsx';
 
 /** Rotating Kannada inspirational quote (its English translation in English mode). */
 export default function QuoteBanner({ variant = 'strip', interval = 7000, start }) {
   const { isEn } = useLang();
+  const { on } = useFeatures();
   const [i, setI] = useState(() => (start ?? Math.floor(Math.random() * QUOTES.length)) % QUOTES.length);
 
   useEffect(() => {
@@ -12,6 +14,7 @@ export default function QuoteBanner({ variant = 'strip', interval = 7000, start 
     return () => clearInterval(t);
   }, [interval]);
 
+  if (!on('quotes')) return null;
   const q = QUOTES[i];
   return (
     // translate="no": keep the Kannada as-is even if the browser offers to translate the page.

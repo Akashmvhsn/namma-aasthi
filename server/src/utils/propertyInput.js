@@ -1,6 +1,6 @@
 import { DISTRICT_MAP, KARNATAKA_BOUNDS } from '../data/karnataka.js';
 import {
-  LISTING_TYPES, CATEGORIES, RETIRED_CATEGORIES, BHK_TYPES, BHK_REQUIRED_CATEGORIES, BHK_OPTIONAL_CATEGORIES,
+  LISTING_TYPES, CATEGORIES, RETIRED_CATEGORIES, BHK_TYPES, LEVELS, BHK_REQUIRED_CATEGORIES, BHK_OPTIONAL_CATEGORIES,
   LAND_CATEGORIES, FARM_CATEGORIES, AREA_UNITS, FURNISHING, FACING, CONSTRUCTION_STATUS,
   WATER_SOURCES, SOIL_TYPES, LAND_CONVERSION, AMENITIES,
 } from '../data/constants.js';
@@ -52,6 +52,7 @@ export function parsePropertyInput(raw = {}, { currentCategory } = {}) {
   d.bhk = oneOf(raw.bhk, BHK_TYPES);
   if (BHK_REQUIRED_CATEGORIES.includes(d.category) && !d.bhk) errors.push('Select BHK (1RK, 1BHK, 2BHK...)');
   if (![...BHK_REQUIRED_CATEGORIES, ...BHK_OPTIONAL_CATEGORIES].includes(d.category)) d.bhk = undefined;
+  d.levels = BHK_REQUIRED_CATEGORIES.includes(d.category) ? oneOf(raw.levels, LEVELS) : undefined; // optional
 
   d.price = num(raw.price);
   if (!(d.price > 0) || d.price > 1e11) errors.push('Enter a valid price');

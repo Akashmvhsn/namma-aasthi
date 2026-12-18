@@ -11,6 +11,8 @@ export const LAND_CATEGORIES = ['plot', 'agricultural']; // no building age / fu
 export const FARM_CATEGORIES = ['agricultural', 'farmhouse'];
 
 export const BHK_TYPES = ['1rk', '1bhk', '2bhk', '3bhk', '4bhk', '5bhk+'];
+// How many floors a home has (flats, houses and villas): single floor, duplex or triplex
+export const LEVELS = ['single', 'duplex', 'triplex'];
 
 // Conversion factor of each unit to square feet.
 // 1 acre = 40 guntas = 100 cents = 43,560 sq.ft (units used across Karnataka).

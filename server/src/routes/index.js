@@ -6,7 +6,7 @@ import * as auth from '../controllers/authController.js';
 import * as props from '../controllers/propertyController.js';
 import * as users from '../controllers/userController.js';
 import * as chat from '../controllers/chatController.js';
-import { getLocations, getStats } from '../controllers/metaController.js';
+import { getFeatureFlags, getLocations, getStats } from '../controllers/metaController.js';
 import * as admin from '../controllers/adminController.js';
 import { serveMedia } from '../controllers/mediaController.js';
 
@@ -20,9 +20,20 @@ const authLimiter = rateLimit({
   message: { message: 'Too many attempts. Please try again in a few minutes.' },
 });
 
+// Forgot password: at most 10 code requests / tries per 15 minutes from one address (each code also allows 5 tries)
+const resetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'Too many attempts. Please try again in 15 minutes.' },
+});
+
 // Auth
 router.post('/auth/register', authLimiter, auth.register);
 router.post('/auth/login', authLimiter, auth.login);
+router.post('/auth/forgot-password', resetLimiter, auth.forgotPassword);
+router.post('/auth/reset-password', resetLimiter, auth.resetPassword);
 router.get('/auth/me', protect, auth.me);
 router.put('/auth/me', protect, auth.updateMe);
 
@@ -32,6 +43,7 @@ router.get('/media/:id', serveMedia);
 // Meta
 router.get('/meta/locations', getLocations);
 router.get('/meta/stats', getStats);
+router.get('/meta/features', getFeatureFlags);
 
 // Properties — browsing is public, posting/contact needs login
 router.get('/properties', props.listProperties);
@@ -69,7 +81,10 @@ adminOnly.patch('/properties/:id', admin.moderateProperty);
 adminOnly.delete('/properties/:id', admin.deleteProperty);
 adminOnly.get('/users', admin.listUsers);
 adminOnly.patch('/users/:id', admin.updateUser);
+adminOnly.post('/users/:id/reset-code', admin.resetCode);
 adminOnly.delete('/users/:id', admin.deleteUser);
+adminOnly.get('/features', admin.featureSettings);
+adminOnly.patch('/features', admin.changeFeatures);
 router.use('/admin', adminOnly);
 
 export default router;

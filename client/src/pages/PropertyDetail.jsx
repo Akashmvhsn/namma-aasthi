@@ -5,20 +5,22 @@ import { MapContainer, TileLayer, Marker, Circle } from 'react-leaflet';
 import {
   FaComments, FaPhoneAlt, FaHeart, FaRegHeart, FaShareAlt, FaWhatsapp, FaEye, FaMapMarkerAlt, FaEdit,
   FaTrash, FaCheckCircle, FaShieldAlt, FaRulerCombined, FaBath, FaCompass, FaCouch, FaCar, FaCalendarAlt,
-  FaLayerGroup, FaTint, FaSeedling, FaRoad, FaBolt, FaFileAlt, FaHashtag, FaHome, FaExchangeAlt,
+  FaLayerGroup, FaTint, FaSeedling, FaRoad, FaBolt, FaFileAlt, FaHashtag, FaHome, FaExchangeAlt, FaBuilding,
 } from 'react-icons/fa';
 import api, { errMsg } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { bi, useLang } from '../context/LangContext.jsx';
 import { useRequireLogin } from '../hooks/useRequireLogin.js';
+import { useFeatures } from '../context/FeaturesContext.jsx';
 import EmiCalculator, { EmiHint } from '../components/EmiCalculator.jsx';
 import Gallery from '../components/Gallery.jsx';
 import PropertyCard, { ListingBadge } from '../components/PropertyCard.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
+import PaymentNotice from '../components/PaymentNotice.jsx';
 import { pinIcon, TILE_ATTR, TILE_URL } from '../components/LocationPicker.jsx';
 import { Avatar, EmptyState, Loader } from '../components/Common.jsx';
 import {
-  AMENITY_MAP, CATEGORY_MAP, FACING_MAP, FURNISHING_MAP, SELLER_TYPES, SOIL_MAP, WATER_MAP, FARM_CATEGORIES,
+  AMENITY_MAP, CATEGORY_MAP, FACING_MAP, FURNISHING_MAP, LEVEL_MAP, SELLER_TYPES, SOIL_MAP, WATER_MAP, FARM_CATEGORIES,
 } from '../data/constants.js';
 import {
   acreGunta, bhkLabel, formatArea, formatPrice, pricePerUnit, priceSuffix, timeAgo,
@@ -42,6 +44,7 @@ export default function PropertyDetail() {
   const navigate = useNavigate();
   const { user, toggleFavorite, isFavorite } = useAuth();
   const { tr } = useLang();
+  const { on } = useFeatures();
   const requireLogin = useRequireLogin();
   const [p, setP] = useState(null);
   const [error, setError] = useState('');
@@ -79,7 +82,10 @@ export default function PropertyDetail() {
   const cat = CATEGORY_MAP[p.category];
   const isFarm = FARM_CATEGORIES.includes(p.category);
   const shareUrl = window.location.href;
-  const canChat = p.chatEnabled !== false; // off for ads posted by the admin: buyers call instead
+  const canChat = p.chatEnabled !== false && on('chat'); // off for ads posted by the admin: buyers call instead
+  const canCall = p.hasPhone !== false && on('phone');
+  const contactNote = canChat && canCall ? 'chat or call the seller' : canChat ? 'chat with the seller' : 'see the phone number';
+  const sideActions = on('favourites') || on('share');
   const byAdmin = p.owner?.type === 'admin'; // the admin's ads don't say who posted them
   const seller = SELLER_TYPES[p.owner?.type];
 
@@ -166,7 +172,7 @@ export default function PropertyDetail() {
 
       <div className="detail-grid">
         <div className="detail-main">
-          <Gallery images={p.images} video={p.video} title={p.title} category={p.category} />
+          <Gallery images={p.images} video={on('videos') ? p.video : null} title={p.title} category={p.category} />
 
           <div className="card detail-head">
             <div className="detail-badges">
@@ -179,7 +185,7 @@ export default function PropertyDetail() {
               {p.priceNegotiable && <span className="badge badge-soft">{bi('Negotiable', 'ಚೌಕಾಸಿ ಸಾಧ್ಯ')}</span>}
             </div>
             {pricePerUnit(p) && <p className="muted">{pricePerUnit(p)}</p>}
-            <EmiHint property={p} />
+            {on('emi') && <EmiHint property={p} />}
             {p.listingType === 'rent' && p.deposit ? <p className="muted">Deposit: {formatPrice(p.deposit)}</p> : null}
             {p.listingType === 'lease' && <p className="muted">{tr('Lease amount, refundable at the end of the term', <span className="kn">ಭೋಗ್ಯದ ಮೊತ್ತ (Lease amount, refundable at end of term)</span>)}</p>}
             <h1>{p.title}</h1>
@@ -191,6 +197,7 @@ export default function PropertyDetail() {
             <h2 className="card-title">Overview <small className="kn">ವಿವರಗಳು</small></h2>
             <div className="facts">
               <Fact icon={FaHome} label="Type" kn="ಪ್ರಕಾರ" value={[bhkLabel(p.bhk), cat?.en].filter(Boolean).join(' ')} />
+              <Fact icon={FaBuilding} label="Floors" kn="ಅಂತಸ್ತು" value={LEVEL_MAP[p.levels] && bi(LEVEL_MAP[p.levels].en, LEVEL_MAP[p.levels].kn)} />
               <Fact icon={FaRulerCombined} label="Area" kn="ವಿಸ್ತೀರ್ಣ" value={`${formatArea(p.area)}${p.area?.unit !== 'sqft' ? ` (${p.areaSqft?.toLocaleString('en-IN')} sq.ft)` : ''}`} />
               {isFarm && p.areaSqft >= 1089 && <Fact icon={FaLayerGroup} label="Extent" kn="ಎಕರೆ-ಗುಂಟೆ" value={acreGunta(p.areaSqft)} />}
               <Fact icon={FaExchangeAlt} label="Dimensions" kn="ಅಳತೆ" value={p.dimensions?.length ? `${p.dimensions.length} × ${p.dimensions.breadth} ft` : null} />
@@ -237,7 +244,7 @@ export default function PropertyDetail() {
             </div>
           )}
 
-          <EmiCalculator key={p._id} property={p} />
+          {on('emi') && <EmiCalculator key={p._id} property={p} />}
 
           {lat != null && (
             <div className="card">
@@ -248,7 +255,7 @@ export default function PropertyDetail() {
                   Approximate area: {p.location.taluk} taluk. The exact spot isn’t pinned, so {canChat ? 'ask in chat' : 'call and ask'}.
                 </p>
               )}
-              <div className="detail-map">
+              {on('map') && <div className="detail-map">
                 <MapContainer center={[lat, lng]} zoom={p.geoApprox ? 11 : 14} scrollWheelZoom={false} style={{ height: '100%' }}>
                   <TileLayer url={TILE_URL} attribution={TILE_ATTR} />
                   {!p.geoApprox && <Marker position={[lat, lng]} icon={pinIcon} />}
@@ -258,7 +265,7 @@ export default function PropertyDetail() {
                     pathOptions={{ color: '#D7261E', weight: 1, fillColor: '#FFC72C', fillOpacity: 0.2 }}
                   />
                 </MapContainer>
-              </div>
+              </div>}
               <a className="btn btn-outline btn-sm" href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`} target="_blank" rel="noreferrer">
                 {bi('Get directions', 'ದಾರಿ ತೋರಿಸಿ')}
               </a>
@@ -299,7 +306,7 @@ export default function PropertyDetail() {
                     <FaComments /> <span>Chat with seller<span className="kn kn-sep">ಚಾಟ್ ಮಾಡಿ</span></span>
                   </button>
                 )}
-                {p.hasPhone !== false && (
+                {canCall && (
                   phone ? (
                     <a className="btn btn-yellow btn-block btn-lg" href={`tel:+91${phone}`}><FaPhoneAlt /> +91 {phone.replace(/(\d{5})(\d{5})/, '$1 $2')}</a>
                   ) : (
@@ -308,18 +315,22 @@ export default function PropertyDetail() {
                     </button>
                   )
                 )}
-                {!user && <p className="help center">🔐 Login required to {canChat ? 'chat or call the seller' : 'see the phone number'}.</p>}
+                {!user && (canChat || canCall) && <p className="help center">🔐 Login required to {contactNote}.</p>}
+                {!canChat && !canCall && <p className="help center">Contacting sellers is turned off for now. <span className="kn">ಸಂಪರ್ಕ ಸದ್ಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ</span></p>}
+                <PaymentNotice />
               </>
             )}
-            <div className="seller-actions">
-              <button type="button" className={`btn btn-ghost btn-sm ${fav ? 'fav-on' : ''}`} onClick={onFav}>
-                {fav ? <FaHeart /> : <FaRegHeart />} {fav ? 'Saved' : 'Save'}
-              </button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={share}><FaShareAlt /> Share</button>
-              <a className="btn btn-ghost btn-sm" href={`https://wa.me/?text=${encodeURIComponent(`${p.title} – ${formatPrice(p.price)}\n${shareUrl}`)}`} target="_blank" rel="noreferrer">
+            {sideActions && <div className="seller-actions">
+              {on('favourites') && (
+                <button type="button" className={`btn btn-ghost btn-sm ${fav ? 'fav-on' : ''}`} onClick={onFav}>
+                  {fav ? <FaHeart /> : <FaRegHeart />} {fav ? 'Saved' : 'Save'}
+                </button>
+              )}
+              {on('share') && <button type="button" className="btn btn-ghost btn-sm" onClick={share}><FaShareAlt /> Share</button>}
+              {on('share') && <a className="btn btn-ghost btn-sm" href={`https://wa.me/?text=${encodeURIComponent(`${p.title} – ${formatPrice(p.price)}\n${shareUrl}`)}`} target="_blank" rel="noreferrer">
                 <FaWhatsapp /> WhatsApp
-              </a>
-            </div>
+              </a>}
+            </div>}
           </div>
 
           <div className="card safety">
@@ -332,11 +343,11 @@ export default function PropertyDetail() {
             </ul>
           </div>
 
-          <div className="card"><QuoteBanner variant="card" /></div>
+          {on('quotes') && <div className="card"><QuoteBanner variant="card" /></div>}
         </aside>
       </div>
 
-      {similar.length > 0 && (
+      {on('similar') && similar.length > 0 && (
         <section className="section">
           <div className="section-head"><h2>Similar properties <small className="kn">ಇದೇ ರೀತಿಯ ಆಸ್ತಿಗಳು</small></h2></div>
           <div className="grid-cards">{similar.map((s, i) => <PropertyCard key={s._id} property={s} tone={i} />)}</div>

@@ -2,12 +2,19 @@ import Property, { PUBLIC_FILTER } from '../models/Property.js';
 import { DISTRICTS } from '../data/karnataka.js';
 import { HOT_CITIES } from '../data/hotAreas.js';
 import { asyncHandler } from '../utils/http.js';
+import { getFeatures } from '../services/features.js';
 
 /** GET /api/meta/locations — districts + taluks of Karnataka, and the hot cities / areas with their pincodes */
 export const getLocations = (_req, res) => {
   res.set('Cache-Control', 'public, max-age=86400');
   res.json({ districts: DISTRICTS, hotCities: HOT_CITIES });
 };
+
+/** GET /api/meta/features: which parts of the site the admin has left on ({ chat: true, phone: false, … }) */
+export const getFeatureFlags = asyncHandler(async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ features: await getFeatures() });
+});
 
 /** GET /api/meta/stats — listing counts for the home page */
 export const getStats = asyncHandler(async (_req, res) => {

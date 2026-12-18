@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Conversation from '../models/Conversation.js';
 import Message from '../models/Message.js';
 import { ApiError } from '../utils/http.js';
+import { assertFeature } from './features.js';
 
 let io = null;
 export const setIO = (instance) => { io = instance; };
@@ -24,6 +25,8 @@ export async function getConversationForUser(conversationId, userId) {
 const otherParticipant = (convo, userId) => convo.participants.find((p) => !p.equals(userId));
 
 export async function sendMessage({ conversationId, senderId, senderName, text }) {
+  // covers both the REST fallback and the socket
+  await assertFeature('chat', 'Chat is turned off on Namma Aasthi right now.');
   const clean = String(text ?? '').trim().slice(0, 2000);
   if (!clean) throw new ApiError(400, 'Message cannot be empty');
 

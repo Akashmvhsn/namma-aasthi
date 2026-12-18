@@ -7,6 +7,8 @@ import { ApiError, asyncHandler, escapeRegex } from '../utils/http.js';
 import { removeUploadedFiles, mediaStore, s3Usage } from '../utils/files.js';
 import { disconnectUser } from '../services/chatService.js';
 import { STATUSES } from '../data/constants.js';
+import { ADMIN_CODE_HOURS, issueCode } from '../services/passwordReset.js';
+import { getFeatureSettings, updateFeatures } from '../services/features.js';
 
 const page = (q, max = 50) => {
   const limit = Math.min(Math.max(parseInt(q.limit, 10) || 20, 1), max);
@@ -22,7 +24,7 @@ const oid = (id, what = 'Item') => {
 export const stats = asyncHandler(async (_req, res) => {
   const weekAgo = new Date(Date.now() - 7 * 86400000);
   const [
-    users, admins, agents, blocked, newUsers,
+    users, admins, agents, blocked, newUsers, resetRequests,
     byStatus, hidden, newListings, byCategory, byDistrict, byListingType,
     conversations, messages, messagesWeek,
   ] = await Promise.all([
@@ -31,6 +33,7 @@ export const stats = asyncHandler(async (_req, res) => {
     User.countDocuments({ accountType: 'agent', role: { $ne: 'admin' } }),
     User.countDocuments({ blocked: true }),
     User.countDocuments({ createdAt: { $gte: weekAgo } }),
+    User.countDocuments({ resetRequestedAt: { $exists: true } }),
     Property.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     Property.countDocuments({ $or: [{ adminHidden: true }, { ownerBlocked: true }] }),
     Property.countDocuments({ createdAt: { $gte: weekAgo } }),
@@ -62,7 +65,7 @@ export const stats = asyncHandler(async (_req, res) => {
 
   res.json({
     storage: { mediaStore: mediaStore(), mediaFiles: media?.files || 0, mediaBytes: media?.bytes || 0, s3, dbBytes },
-    users: { total: users, admins, agents, blocked, newThisWeek: newUsers },
+    users: { total: users, admins, agents, blocked, newThisWeek: newUsers, resetRequests },
     listings: {
       total: (status.active || 0) + (status.sold || 0) + (status.inactive || 0),
       active: status.active || 0,
@@ -132,7 +135,7 @@ export const deleteProperty = asyncHandler(async (req, res) => {
   res.json({ ok: true });
 });
 
-/** GET /api/admin/users?q&role(user|agent|admin)&blocked&page&limit */
+/** GET /api/admin/users?q&role(user|agent|admin)&blocked&reset(asked)&page&limit */
 export const listUsers = asyncHandler(async (req, res) => {
   const q = req.query;
   const { limit, page: p, skip } = page(q);
@@ -142,12 +145,13 @@ export const listUsers = asyncHandler(async (req, res) => {
   if (q.role === 'agent') Object.assign(filter, { role: 'user', accountType: 'agent' });
   if (q.blocked === 'true') filter.blocked = true;
   if (q.blocked === 'false') filter.blocked = { $ne: true };
+  if (q.reset === 'asked') filter.resetRequestedAt = { $exists: true };
   if (q.q && String(q.q).trim()) {
     const rx = new RegExp(escapeRegex(String(q.q).trim().slice(0, 80)), 'i');
     filter.$or = [{ name: rx }, { email: rx }, { phone: rx }];
   }
   const [users, total] = await Promise.all([
-    User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).select('-favorites').lean(),
+    User.find(filter).sort(q.reset === 'asked' ? { resetRequestedAt: -1 } : { createdAt: -1 }).skip(skip).limit(limit).select('-favorites +reset').lean(),
     User.countDocuments(filter),
   ]);
   const counts = await Property.aggregate([
@@ -155,8 +159,10 @@ export const listUsers = asyncHandler(async (req, res) => {
     { $group: { _id: '$owner', total: { $sum: 1 }, active: { $sum: { $cond: [{ $eq: ['$status', 'active'] }, 1, 0] } } } },
   ]);
   const byOwner = Object.fromEntries(counts.map((c) => [String(c._id), c]));
-  const items = users.map((u) => ({
+  const items = users.map(({ reset, ...u }) => ({
     ...u,
+    // a code an admin gave on a call that hasn't been used yet
+    resetCodeUntil: reset?.via === 'admin' && reset.expires > new Date() ? reset.expires : undefined,
     listings: byOwner[String(u._id)]?.total || 0,
     activeListings: byOwner[String(u._id)]?.active || 0,
   }));
@@ -194,6 +200,24 @@ export const updateUser = asyncHandler(async (req, res) => {
   res.json({ user: user.toJSON() });
 });
 
+/**
+ * POST /api/admin/users/:id/reset-code → { code, expires }
+ * For users (and other admins) who forgot their password and have no email: call their registered mobile,
+ * check it's them, and read out this one-time code. They enter it at Login → Forgot password.
+ */
+export const resetCode = asyncHandler(async (req, res) => {
+  const id = oid(req.params.id, 'User');
+  const user = await User.findById(id).select('+reset');
+  if (!user) throw new ApiError(404, 'User not found');
+  // A signed-in admin changes their own password in their profile (that needs the current password,
+  // so a borrowed session can't be used to take the account over).
+  if (user._id.equals(req.user._id)) throw new ApiError(400, "That's your own account: change your password in your profile instead");
+  if (user.blocked) throw new ApiError(400, 'Unblock this account first');
+  const code = issueCode(user, 'admin');
+  await user.save();
+  res.json({ code, expires: user.reset.expires, hours: ADMIN_CODE_HOURS });
+});
+
 /** DELETE /api/admin/users/:id — removes the account and all of its listings (+ files) */
 export const deleteUser = asyncHandler(async (req, res) => {
   const id = oid(req.params.id, 'User');
@@ -210,4 +234,14 @@ export const deleteUser = asyncHandler(async (req, res) => {
   disconnectUser(id);
   await removeUploadedFiles(files);
   res.json({ ok: true, removedListings: props.length });
+});
+
+/** GET /api/admin/features: the on/off switches, and who changed them last */
+export const featureSettings = asyncHandler(async (_req, res) => {
+  res.json(await getFeatureSettings());
+});
+
+/** PATCH /api/admin/features { chat: false, … } */
+export const changeFeatures = asyncHandler(async (req, res) => {
+  res.json(await updateFeatures(req.body, req.user._id));
 });

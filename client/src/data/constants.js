@@ -37,6 +37,13 @@ export const BHK_TYPES = [
   { value: '5bhk+', label: '5+ BHK' },
 ];
 
+// How many floors a home has. Asked for flats, houses and villas (optional).
+export const LEVELS = [
+  { value: 'single', en: 'Single floor', kn: 'ಒಂದೇ ಅಂತಸ್ತು' },
+  { value: 'duplex', en: 'Duplex', kn: 'ಡ್ಯೂಪ್ಲೆಕ್ಸ್' },
+  { value: 'triplex', en: 'Triplex', kn: 'ಟ್ರಿಪ್ಲೆಕ್ಸ್' },
+];
+
 // factor = sq.ft per unit. 1 acre = 40 guntas = 100 cents = 43,560 sq.ft
 export const AREA_UNITS = [
   { value: 'sqft', en: 'Sq. ft', kn: 'ಚದರ ಅಡಿ', factor: 1 },
@@ -116,6 +123,12 @@ export const AMENITIES = [
   { value: 'gas_pipeline', en: 'Gas pipeline' },
 ];
 
+// One-tap budget capsules in search: the most a buyer (or tenant, per month) wants to pay, in ₹
+export const BUDGETS = {
+  buy: [500000, 1000000, 2000000, 2500000, 5000000],
+  rent: [5000, 10000, 15000, 25000, 50000],
+};
+
 export const SORTS = [
   { value: 'newest', en: 'Newest first' },
   { value: 'price_asc', en: 'Price: low to high' },
@@ -136,12 +149,13 @@ export const USER_POST_LIMIT = 3;
 export const MIN_IMAGES = 2;
 export const MAX_IMAGES = 10;
 export const MAX_IMAGE_MB = 10;
-export const MAX_VIDEO_MB = 15; // keep in sync with MAX_VIDEO_MB in server/.env
+export const MAX_VIDEO_MB = 30; // keep in sync with MAX_VIDEO_MB in server/.env
 
 const byValue = (list) => Object.fromEntries(list.map((x) => [x.value, x]));
 export const LISTING_MAP = byValue(LISTING_TYPES);
 export const CATEGORY_MAP = byValue([...CATEGORIES, ...RETIRED_CATEGORIES]);
 export const BHK_MAP = byValue(BHK_TYPES);
+export const LEVEL_MAP = byValue(LEVELS);
 export const AREA_UNIT_MAP = byValue(AREA_UNITS);
 export const FACING_MAP = byValue(FACING);
 export const FURNISHING_MAP = byValue(FURNISHING);

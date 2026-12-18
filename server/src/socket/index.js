@@ -1,6 +1,6 @@
 import Conversation from '../models/Conversation.js';
 import User from '../models/User.js';
-import { verifyToken } from '../middleware/auth.js';
+import { issuedBeforeReset, verifyToken } from '../middleware/auth.js';
 import { markRead, sendMessage, setIO } from '../services/chatService.js';
 
 const online = new Map(); // userId -> number of open sockets
@@ -21,9 +21,9 @@ export function initSocket(io) {
   io.use(async (socket, next) => {
     try {
       const { token } = socket.handshake.auth || {};
-      const { id } = verifyToken(token);
-      const user = await User.findById(id).select('name blocked');
-      if (!user || user.blocked) return next(new Error('unauthorized'));
+      const decoded = verifyToken(token);
+      const user = await User.findById(decoded.id).select('name blocked passwordChangedAt');
+      if (!user || user.blocked || issuedBeforeReset(decoded, user)) return next(new Error('unauthorized'));
       socket.userId = String(user._id);
       socket.userName = user.name;
       next();

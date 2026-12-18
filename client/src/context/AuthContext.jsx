@@ -54,6 +54,8 @@ export function AuthProvider({ children }) {
   // `identifier` = 10-digit mobile number OR email; same password for both
   const login = useCallback(async (identifier, password) => applyAuth((await api.post('/auth/login', { identifier, password })).data), [applyAuth]);
   const register = useCallback(async (payload) => applyAuth((await api.post('/auth/register', payload)).data), [applyAuth]);
+  // Forgot password: the code from the email (or from the admin's call) + a new password logs the user in
+  const resetPassword = useCallback(async (payload) => applyAuth((await api.post('/auth/reset-password', payload)).data), [applyAuth]);
   // Separate admin login: the server refuses it unless the account's role is "admin"
   const adminLogin = useCallback(async (identifier, password) => applyAuth((await api.post('/admin/login', { identifier, password })).data), [applyAuth]);
 
@@ -76,8 +78,8 @@ export function AuthProvider({ children }) {
 
   const isAdmin = user?.role === 'admin';
   const value = useMemo(
-    () => ({ user, token, loading, isAdmin, login, register, adminLogin, logout, updateProfile, toggleFavorite, isFavorite }),
-    [user, token, loading, isAdmin, login, register, adminLogin, logout, updateProfile, toggleFavorite, isFavorite]
+    () => ({ user, token, loading, isAdmin, login, register, resetPassword, adminLogin, logout, updateProfile, toggleFavorite, isFavorite }),
+    [user, token, loading, isAdmin, login, register, resetPassword, adminLogin, logout, updateProfile, toggleFavorite, isFavorite]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

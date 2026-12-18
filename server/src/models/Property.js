@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import {
-  LISTING_TYPES, ALL_CATEGORIES, BHK_TYPES, AREA_UNITS, FURNISHING, FACING, CONSTRUCTION_STATUS,
+  LISTING_TYPES, ALL_CATEGORIES, BHK_TYPES, LEVELS, AREA_UNITS, FURNISHING, FACING, CONSTRUCTION_STATUS,
   WATER_SOURCES, SOIL_TYPES, LAND_CONVERSION, AMENITIES, STATUSES, MAX_IMAGES,
 } from '../data/constants.js';
 
@@ -18,6 +18,7 @@ const propertySchema = new Schema(
     listingType: { type: String, enum: LISTING_TYPES, required: true },
     category: { type: String, enum: ALL_CATEGORIES, required: true },
     bhk: { type: String, enum: BHK_TYPES },
+    levels: { type: String, enum: LEVELS }, // single floor / duplex / triplex
 
     price: { type: Number, required: true, min: 0 },
     priceNegotiable: { type: Boolean, default: false },

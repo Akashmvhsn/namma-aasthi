@@ -14,6 +14,10 @@ export const verifyToken = (token) => jwt.verify(token, secret());
 
 export const BLOCKED_MESSAGE = 'Your account has been blocked by the admin. Please contact support.';
 
+/** Logins from before the last password reset no longer work (iat is in seconds). */
+export const issuedBeforeReset = (decoded, user) =>
+  Boolean(user?.passwordChangedAt) && decoded.iat < Math.floor(user.passwordChangedAt.getTime() / 1000);
+
 const readToken = (req) => {
   const header = req.headers.authorization || '';
   return header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -32,6 +36,7 @@ export const protect = asyncHandler(async (req, _res, next) => {
   const user = await User.findById(decoded.id);
   if (!user) throw new ApiError(401, 'Account not found. Please login again');
   if (user.blocked) throw new ApiError(401, BLOCKED_MESSAGE);
+  if (issuedBeforeReset(decoded, user)) throw new ApiError(401, 'Your password was changed. Please login again');
   req.user = user;
   next();
 });
@@ -49,7 +54,7 @@ export const optionalAuth = asyncHandler(async (req, _res, next) => {
     try {
       const decoded = verifyToken(token);
       const user = await User.findById(decoded.id);
-      if (user && !user.blocked) req.user = user;
+      if (user && !user.blocked && !issuedBeforeReset(decoded, user)) req.user = user;
     } catch {
       /* guest */
     }

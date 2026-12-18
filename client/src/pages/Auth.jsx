@@ -3,11 +3,13 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaEnvelope, FaLock, FaUser, FaPhoneAlt, FaEye, FaEyeSlash, FaIdCard } from 'react-icons/fa';
 import { useAuth } from '../context/AuthContext.jsx';
-import { errMsg } from '../api/client.js';
+import api, { errMsg } from '../api/client.js';
 import { bi, useLang } from '../context/LangContext.jsx';
 import KarnatakaFlag from '../components/KarnatakaFlag.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
+import { FeatureOff } from '../components/Common.jsx';
 import { AccountTypePicker } from '../components/AccountType.jsx';
+import { useFeatures } from '../context/FeaturesContext.jsx';
 
 const safeRedirect = (r) => (r && r.startsWith('/') && !r.startsWith('//') ? r : '/');
 const PHONE_RX = /^[6-9]\d{9}$/;
@@ -71,6 +73,7 @@ export function PasswordInput({ value, onChange, placeholder, autoComplete }) {
 }
 
 export function Login() {
+  const { on } = useFeatures();
   const { login } = useAuth();
   const { tr } = useLang();
   const redirect = useAfterAuth();
@@ -106,14 +109,189 @@ export function Login() {
           />
         </div>
         <PasswordInput value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="current-password" />
+        <Link className="auth-forgot" to={`/forgot-password?${new URLSearchParams({ ...(form.identifier.trim() ? { id: form.identifier.trim() } : {}), redirect })}`}>
+          {bi('Forgot password?', 'ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿರಾ?')}
+        </Link>
         <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
           {busy ? 'Logging in…' : bi('Login', 'ಲಾಗಿನ್')}
         </button>
       </form>
       <p className="help center">e.g. <b>98765 43210</b> or <b>you@gmail.com</b></p>
       <p className="auth-switch">
-        New to Namma Aasthi? <Link to={`/register?redirect=${encodeURIComponent(redirect)}`}>{bi('Create an account', 'ನೋಂದಾಯಿಸಿ')}</Link>
+        {on('registration') && <>New to Namma Aasthi? <Link to={`/register?redirect=${encodeURIComponent(redirect)}`}>{bi('Create an account', 'ನೋಂದಾಯಿಸಿ')}</Link></>}
       </p>
+    </AuthLayout>
+  );
+}
+
+/**
+ * Forgot password. Step 1: the mobile number or email. Accounts with an email get a 6-digit code by email;
+ * the others are listed for the admin, who calls the registered mobile and gives them a code.
+ * Step 2: the code + a new password, which also logs the user in.
+ */
+export function ForgotPassword() {
+  const { resetPassword } = useAuth();
+  const { tr } = useLang();
+  const [params] = useSearchParams();
+  const redirect = useAfterAuth();
+  const [identifier, setIdentifier] = useState(params.get('id') || '');
+  const [sent, setSent] = useState(null); // the server's answer, or { via: 'code' } for "I already have a code"
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [wait, setWait] = useState(0); // seconds before another email can be asked for
+
+  useEffect(() => {
+    if (wait <= 0) return undefined;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
+  const ask = async (e) => {
+    e?.preventDefault();
+    if (!identifier.trim()) {
+      toast.error('Enter your mobile number or email');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { data } = await api.post('/auth/forgot-password', { identifier: identifier.trim() });
+      setSent(data);
+      if (data.via === 'email') {
+        setWait(60);
+        toast.success(bi('Code sent to your email', 'ಇಮೇಲ್‌ಗೆ ಕೋಡ್ ಕಳುಹಿಸಲಾಗಿದೆ'));
+      }
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const save = async (e) => {
+    e.preventDefault();
+    if (!identifier.trim()) {
+      toast.error('Enter your mobile number or email');
+      return;
+    }
+    if (code.length !== 6) {
+      toast.error('Enter the 6-digit code');
+      return;
+    }
+    setBusy(true);
+    try {
+      const u = await resetPassword({ identifier: identifier.trim(), code, password });
+      toast.success(`${tr('Password changed', 'ಪಾಸ್‌ವರ್ಡ್ ಬದಲಾಗಿದೆ')}. Welcome back, ${u.name.split(' ')[0]}! 🙏`);
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const loginLink = `/login?redirect=${encodeURIComponent(redirect)}`;
+
+  if (!sent) {
+    return (
+      <AuthLayout title="Forgot password?" kn="ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿರಾ?" subtitle="Enter the mobile number or email you registered with. We'll help you set a new password.">
+        <form onSubmit={ask} className="auth-fields">
+          <div className="input-icon">
+            <FaIdCard aria-hidden="true" />
+            <input
+              className="input"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder={bi('Mobile number or email', 'ಮೊಬೈಲ್ / ಇಮೇಲ್')}
+              aria-label="Mobile number or email"
+              autoComplete="username"
+              required
+            />
+          </div>
+          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
+            {busy ? 'Please wait…' : bi('Get a reset code', 'ಕೋಡ್ ಪಡೆಯಿರಿ')}
+          </button>
+        </form>
+        <p className="help center">
+          <button type="button" className="link-btn" onClick={() => setSent({ via: 'code' })}>
+            {bi('I already have a code', 'ನನ್ನ ಬಳಿ ಕೋಡ್ ಇದೆ')}
+          </button>
+        </p>
+        <p className="auth-switch">Remembered it? <Link to={loginLink}>{bi('Login', 'ಲಾಗಿನ್')}</Link></p>
+      </AuthLayout>
+    );
+  }
+
+  return (
+    <AuthLayout title="Set a new password" kn="ಹೊಸ ಪಾಸ್‌ವರ್ಡ್" subtitle="Enter the 6-digit code and choose a new password.">
+      {sent.via === 'email' && (
+        <p className="auth-note">
+          We emailed a 6-digit code to <b>{sent.to}</b>. It works for {sent.minutes || 15} minutes. Not there? Check the spam folder.
+          <small className="kn">ನಿಮ್ಮ ಇಮೇಲ್‌ಗೆ 6 ಅಂಕಿಯ ಕೋಡ್ ಕಳುಹಿಸಿದ್ದೇವೆ.</small>
+        </p>
+      )}
+      {sent.via === 'admin' && (
+        <div className="auth-note">
+          <p>
+            {sent.hasEmail ? "We can't send email right now" : "Your account has no email, so we can't send you a code"}.
+            We've asked the Namma Aasthi team to help: they'll call you on <b>+91 {sent.phone}</b> and give you a code.
+          </p>
+          <small className="kn">ನಮ್ಮ ತಂಡ ನಿಮ್ಮ ನೋಂದಾಯಿತ ಮೊಬೈಲ್‌ಗೆ ಕರೆ ಮಾಡಿ ಕೋಡ್ ನೀಡುತ್ತದೆ.</small>
+          <p>Got the code? Enter it below, now or later on this page.</p>
+        </div>
+      )}
+      <form onSubmit={save} className="auth-fields">
+        {sent.via === 'code' ? (
+          <div className="input-icon">
+            <FaIdCard aria-hidden="true" />
+            <input
+              className="input"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder={bi('Mobile number or email', 'ಮೊಬೈಲ್ / ಇಮೇಲ್')}
+              aria-label="Mobile number or email"
+              autoComplete="username"
+              required
+            />
+          </div>
+        ) : (
+          <p className="auth-who">
+            {bi('Account', 'ಖಾತೆ')}: <b>{identifier.trim()}</b>{' '}
+            <button type="button" className="link-btn" onClick={() => { setSent(null); setCode(''); }}>{bi('Change', 'ಬದಲಿಸಿ')}</button>
+          </p>
+        )}
+        <label className="auth-label">
+          <span>6-digit code <small className="kn">6 ಅಂಕಿಯ ಕೋಡ್</small></span>
+          <input
+            className="input code-input"
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="••••••"
+            aria-label="6-digit code"
+            required
+          />
+        </label>
+        <label className="auth-label">
+          <span>New password <small className="kn">ಹೊಸ ಪಾಸ್‌ವರ್ಡ್</small></span>
+          <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 6 characters" autoComplete="new-password" />
+        </label>
+        <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
+          {busy ? 'Please wait…' : bi('Save new password', 'ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಉಳಿಸಿ')}
+        </button>
+      </form>
+      {sent.via === 'email' && (
+        <p className="help center">
+          Didn't get it?{' '}
+          <button type="button" className="link-btn" onClick={ask} disabled={busy || wait > 0}>
+            {wait > 0 ? `Send again in ${wait} s` : bi('Send again', 'ಮತ್ತೆ ಕಳುಹಿಸಿ')}
+          </button>
+        </p>
+      )}
+      {sent.via === 'admin' && !sent.hasEmail && (
+        <p className="help center">Tip: add an email to your profile, and next time the code comes by email.</p>
+      )}
+      <p className="auth-switch">Remembered it? <Link to={loginLink}>{bi('Login', 'ಲಾಗಿನ್')}</Link></p>
     </AuthLayout>
   );
 }
@@ -121,6 +299,7 @@ export function Login() {
 export function Register() {
   const { register } = useAuth();
   const { tr } = useLang();
+  const { on } = useFeatures();
   const redirect = useAfterAuth();
   const [form, setForm] = useState({ name: '', phone: '', email: '', password: '', accountType: 'user' });
   const [busy, setBusy] = useState(false);
@@ -147,10 +326,18 @@ export function Register() {
     }
   };
 
+  if (!on('registration')) {
+    return (
+      <FeatureOff title="New sign-ups are paused for now" kn="ಹೊಸ ನೋಂದಣಿ ಸದ್ಯಕ್ಕೆ ನಿಲ್ಲಿಸಲಾಗಿದೆ">
+        <Link to="/login" className="btn btn-primary">{bi('Login', 'ಲಾಗಿನ್')}</Link>
+      </FeatureOff>
+    );
+  }
+
   return (
     <AuthLayout title="Create your account" kn="ಖಾತೆ ತೆರೆಯಿರಿ" subtitle="It’s free. You can later login with your mobile number or your email using the same password.">
       <form onSubmit={submit} className="auth-fields">
-        <AccountTypePicker value={form.accountType} onChange={(accountType) => setForm((f) => ({ ...f, accountType }))} />
+        {on('agents') && <AccountTypePicker value={form.accountType} onChange={(accountType) => setForm((f) => ({ ...f, accountType }))} />}
         <div className="input-icon">
           <FaUser aria-hidden="true" />
           <input className="input" value={form.name} onChange={set('name')} placeholder={bi('Full name', 'ಹೆಸರು')} aria-label="Full name" autoComplete="name" required minLength={2} />

@@ -9,7 +9,7 @@ import Properties from './pages/Properties.jsx';
 import PropertyDetail from './pages/PropertyDetail.jsx';
 import PostProperty from './pages/PostProperty.jsx';
 import Chat from './pages/Chat.jsx';
-import { Login, Register } from './pages/Auth.jsx';
+import { ForgotPassword, Login, Register } from './pages/Auth.jsx';
 import { Favorites, MyAds, NotFound, Profile, SellerProfile } from './pages/Account.jsx';
 
 // Admin code is a separate bundle — regular visitors never download it.
@@ -59,6 +59,7 @@ export default function App() {
         <Route path="/user/:id" element={<SellerProfile />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route element={<ProtectedRoute />}>
           <Route path="/post" element={<PostProperty />} />
           <Route path="/property/:id/edit" element={<PostProperty />} />

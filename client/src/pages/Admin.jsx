@@ -3,13 +3,15 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   FaChartBar, FaListUl, FaUsers, FaSignOutAlt, FaExternalLinkAlt, FaSearch, FaEyeSlash, FaEye, FaTrash,
-  FaUserShield, FaUserSlash, FaUserCheck, FaLock, FaEnvelope, FaArrowUp, FaShieldAlt,
+  FaUserShield, FaUserSlash, FaUserCheck, FaLock, FaEnvelope, FaArrowUp, FaShieldAlt, FaKey, FaToggleOn,
 } from 'react-icons/fa';
 import api, { errMsg, mediaUrl } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useFeatures } from '../context/FeaturesContext.jsx';
+import { FEATURE_GROUPS, FEATURE_LIST } from '../data/features.js';
 import { useLocations } from '../hooks/useLocations.js';
 import KarnatakaFlag, { FlagStripe } from '../components/KarnatakaFlag.jsx';
-import { Avatar, EmptyState, Loader, Pagination } from '../components/Common.jsx';
+import { Avatar, EmptyState, Loader, Modal, Pagination } from '../components/Common.jsx';
 import { PlaceholderArt, ListingBadge } from '../components/PropertyCard.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
 import { CATEGORY_MAP, LISTING_MAP } from '../data/constants.js';
@@ -110,6 +112,7 @@ const TABS = [
   { id: 'overview', en: 'Overview', kn: 'ಅವಲೋಕನ', icon: FaChartBar },
   { id: 'listings', en: 'Listings', kn: 'ಜಾಹೀರಾತುಗಳು', icon: FaListUl },
   { id: 'users', en: 'Users', kn: 'ಬಳಕೆದಾರರು', icon: FaUsers },
+  { id: 'features', en: 'Features', kn: 'ಸೌಲಭ್ಯಗಳು', icon: FaToggleOn },
 ];
 
 export default function AdminPanel() {
@@ -152,6 +155,7 @@ export default function AdminPanel() {
           {tab === 'overview' && <Overview onOpen={(t, extra = {}) => setParams({ tab: t, ...extra })} />}
           {tab === 'listings' && <Listings />}
           {tab === 'users' && <Users me={user} />}
+          {tab === 'features' && <Features />}
         </main>
       </div>
     </div>
@@ -218,6 +222,8 @@ function RankedBars({ title, kn, rows, labelFor, total }) {
 
 function Overview({ onOpen }) {
   const { getDistrict } = useLocations();
+  const { features, on } = useFeatures();
+  const hidden = FEATURE_LIST.filter((f) => features[f.key] === false);
   const [s, setS] = useState(null);
 
   useEffect(() => {
@@ -256,6 +262,18 @@ function Overview({ onOpen }) {
         )}
       </div>
 
+      {s.users.resetRequests > 0 && (
+        <button type="button" className="admin-alert" onClick={() => onOpen('users', { reset: 'asked' })}>
+          <FaKey /> {s.users.resetRequests} user{s.users.resetRequests === 1 ? ' is' : 's are'} waiting for a password reset code. Call them and give them one →
+        </button>
+      )}
+
+      {hidden.length > 0 && (
+        <button type="button" className="admin-alert admin-alert--soft" onClick={() => onOpen('features')}>
+          <FaToggleOn /> Hidden from users: {hidden.map((f) => f.en).join(', ')}. Change in Features →
+        </button>
+      )}
+
       <p className="admin-sub muted">
         {s.users.admins} admin{s.users.admins === 1 ? '' : 's'} · {s.users.agents || 0} agent{s.users.agents === 1 ? '' : 's'} · {s.users.blocked} blocked user{s.users.blocked === 1 ? '' : 's'} · {s.listings.inactive} listings hidden by owners · {s.listings.total} listings in total
       </p>
@@ -285,7 +303,7 @@ function Overview({ onOpen }) {
           />
         </div>
       </div>
-      <div className="card admin-card"><QuoteBanner variant="card" /></div>
+      {on('quotes') && <div className="card admin-card"><QuoteBanner variant="card" /></div>}
     </div>
   );
 }
@@ -470,7 +488,9 @@ function Users({ me }) {
   const q = useDebounced(qInput);
   const role = params.get('role') || '';
   const blocked = params.get('blocked') || '';
+  const reset = params.get('reset') || '';
   const page = Number(params.get('page')) || 1;
+  const [given, setGiven] = useState(null); // { user, code, hours } after making a reset code
 
   const setFilter = (patch) => {
     const next = Object.fromEntries([...params.entries()]);
@@ -484,7 +504,7 @@ function Users({ me }) {
     if ((params.get('q') || '') !== q) setFilter({ q });
   }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { data, setData, loading } = useAdminList('/admin/users', { q, role, blocked, page, limit: 20 });
+  const { data, setData, loading } = useAdminList('/admin/users', { q, role, blocked, reset, page, limit: 20 });
 
   const patch = async (u, body, okMsg) => {
     try {
@@ -501,6 +521,17 @@ function Users({ me }) {
     if (reason === null) return;
     patch(u, { blocked: true, blockedReason: reason }, `${u.name} blocked`);
   };
+  const giveResetCode = async (u) => {
+    const adminNote = u.role === 'admin' ? '\n\nThis is an ADMIN account: the code lets whoever has it into the admin panel.' : '';
+    if (!window.confirm(`Password reset code for ${u.name}\n\nFirst call them on ${u.phone ? `+91 ${u.phone}` : 'their registered number'} and check it's really them.${adminNote}\n\nMake the code now?`)) return;
+    try {
+      const { data: r } = await api.post(`/admin/users/${u._id}/reset-code`);
+      setData((d) => ({ ...d, items: d.items.map((x) => (x._id === u._id ? { ...x, resetCodeUntil: r.expires } : x)) }));
+      setGiven({ user: u, code: r.code, hours: r.hours });
+    } catch (err) {
+      toast.error(errMsg(err));
+    }
+  };
   const remove = async (u) => {
     if (!window.confirm(`Delete ${u.name} (${u.phone ? `+91 ${u.phone}` : u.email}) and ALL of their ${u.listings} ads? This cannot be undone.`)) return;
     try {
@@ -516,7 +547,7 @@ function Users({ me }) {
     <div className="admin-section">
       <div className="admin-head">
         <h1>Users <small className="kn">ಬಳಕೆದಾರರು</small></h1>
-        <p className="muted">{data.total.toLocaleString('en-IN')} accounts match. Blocking logs the user out, stops sign-in and hides all their ads until unblocked.</p>
+        <p className="muted">{data.total.toLocaleString('en-IN')} {data.total === 1 ? 'account matches' : 'accounts match'}. Blocking logs the user out, stops sign-in and hides all their ads until unblocked.</p>
       </div>
       <div className="admin-filters">
         <div className="admin-search">
@@ -534,6 +565,9 @@ function Users({ me }) {
           <option value="false">Active</option>
           <option value="true">Blocked</option>
         </select>
+        <button type="button" className={`chip ${reset ? 'on' : ''}`} onClick={() => setFilter({ reset: reset ? '' : 'asked' })} aria-pressed={Boolean(reset)}>
+          <FaKey /> Asked for a new password
+        </button>
       </div>
 
       {loading ? <Loader /> : data.items.length === 0 ? (
@@ -565,20 +599,39 @@ function Users({ me }) {
                       <span className="cell-stack">
                         <span className={`badge ${u.role === 'admin' ? 'badge-admin' : 'badge-soft'}`}>{u.role === 'admin' ? 'Admin' : u.accountType === 'agent' ? 'Agent' : 'User'}</span>
                         {u.blocked && <span className="badge badge-danger" title={u.blockedReason}>Blocked</span>}
+                        {u.resetCodeUntil ? (
+                          <span className="badge badge-soft" title={`Unused code, works until ${new Date(u.resetCodeUntil).toLocaleString('en-IN')}`}>Reset code given</span>
+                        ) : u.resetRequestedAt && (
+                          <span className="badge badge-warn" title={`Asked ${new Date(u.resetRequestedAt).toLocaleString('en-IN')}`}>Needs reset code</span>
+                        )}
                       </span>
                     </td>
                     <td>
-                      {self ? <small className="muted">—</small> : (
-                        <div className="row-actions">
+                      {self ? (
+                        u.resetRequestedAt ? (
+                          <span className="self-note">You asked for a reset code. You're signed in, so <Link to="/profile">change your password in your profile</Link> instead.</span>
+                        ) : <small className="muted">—</small>
+                      ) : (
+                        <div className="row-actions row-actions-wrap">
                           {u.role === 'admin' ? (
-                            <button type="button" className="btn btn-outline btn-sm" onClick={() => window.confirm(`Remove admin access from ${u.name}?`) && patch(u, { role: 'user' }, 'Admin access removed')}>
-                              <FaUserShield /> Remove admin
-                            </button>
+                            <>
+                              <button type="button" className={`btn btn-sm ${u.resetRequestedAt && !u.resetCodeUntil ? 'btn-primary' : 'btn-outline'}`} onClick={() => giveResetCode(u)}>
+                                <FaKey /> Reset code
+                              </button>
+                              <button type="button" className="btn btn-outline btn-sm" onClick={() => window.confirm(`Remove admin access from ${u.name}?`) && patch(u, { role: 'user' }, 'Admin access removed')}>
+                                <FaUserShield /> Remove admin
+                              </button>
+                            </>
                           ) : (
                             <>
                               <button type="button" className="btn btn-outline btn-sm" onClick={() => window.confirm(`Give ${u.name} full admin access?`) && patch(u, { role: 'admin' }, `${u.name} is now an admin`)} disabled={u.blocked}>
                                 <FaUserShield /> Make admin
                               </button>
+                              {!u.blocked && (
+                                <button type="button" className={`btn btn-sm ${u.resetRequestedAt && !u.resetCodeUntil ? 'btn-primary' : 'btn-outline'}`} onClick={() => giveResetCode(u)}>
+                                  <FaKey /> Reset code
+                                </button>
+                              )}
                               {u.blocked ? (
                                 <button type="button" className="btn btn-outline btn-sm" onClick={() => patch(u, { blocked: false }, `${u.name} unblocked`)}><FaUserCheck /> Unblock</button>
                               ) : (
@@ -598,6 +651,98 @@ function Users({ me }) {
         </div>
       )}
       <Pagination page={data.page} pages={data.pages} onChange={(n) => setFilter({ page: String(n) })} />
+
+      <Modal open={Boolean(given)} onClose={() => setGiven(null)} title="Password reset code">
+        {given && (
+          <>
+            <p>Read this code to <b>{given.user.name}</b> on the call to <b>{given.user.phone ? `+91 ${given.user.phone}` : given.user.email}</b>:</p>
+            <p className="reset-code">{given.code}</p>
+            <p className="muted">
+              It works once, for {given.hours} hours. They open Login → Forgot password → “I already have a code”, then enter their
+              mobile number, this code and a new password. This window is the only place the code is shown.
+            </p>
+            <div className="modal-actions">
+              <button type="button" className="btn btn-primary" onClick={() => setGiven(null)}>Done</button>
+            </div>
+          </>
+        )}
+      </Modal>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ features */
+
+/** On / off switches for parts of the site (saved on the server; the API also refuses the actions of a switched-off feature). */
+function Features() {
+  const { apply } = useFeatures();
+  const [data, setData] = useState(null);
+  const [saving, setSaving] = useState('');
+
+  useEffect(() => {
+    api.get('/admin/features').then((r) => setData(r.data)).catch((err) => toast.error(errMsg(err)));
+  }, []);
+
+  const flip = async (item) => {
+    const next = !data.features[item.key];
+    setSaving(item.key);
+    setData((d) => ({ ...d, features: { ...d.features, [item.key]: next } }));
+    try {
+      const { data: r } = await api.patch('/admin/features', { [item.key]: next });
+      setData(r);
+      apply(r.features); // this browser sees the change straight away
+      toast.success(`${item.en}: ${next ? 'shown to users' : 'hidden from users'}`, { id: 'feature-switch' });
+    } catch (err) {
+      setData((d) => ({ ...d, features: { ...d.features, [item.key]: !next } }));
+      toast.error(errMsg(err), { id: 'feature-switch' });
+    } finally {
+      setSaving('');
+    }
+  };
+
+  if (!data) return <Loader />;
+  const f = data.features;
+  const offCount = FEATURE_LIST.filter((x) => !f[x.key]).length;
+
+  return (
+    <div>
+      <div className="admin-head">
+        <h1>Features <small className="kn">ಸೌಲಭ್ಯಗಳು</small></h1>
+        <p className="muted">
+          Show or hide parts of the site for users. A change applies at once; visitors with the site already open get it when they
+          next open or return to the page. {offCount ? `${offCount} hidden right now.` : 'Everything is shown right now.'}
+        </p>
+        {data.updatedAt && (
+          <p className="help">Last changed {timeAgo(data.updatedAt)}{data.updatedBy ? ` by ${data.updatedBy.name}` : ''}.</p>
+        )}
+      </div>
+
+      {!f.chat && !f.phone && (
+        <p className="admin-warn" role="alert">⚠️ Chat and phone numbers are both off, so buyers have no way to contact sellers.</p>
+      )}
+
+      {FEATURE_GROUPS.map((g) => (
+        <section className="card admin-card feature-group" key={g.title}>
+          <h2 className="card-title">{g.title} <small className="kn">{g.kn}</small></h2>
+          <ul className="feature-list">
+            {g.items.map((item) => (
+              <li key={item.key} className={f[item.key] ? '' : 'is-off'}>
+                <div className="feature-text">
+                  <strong>{item.en} <small className="kn">{item.kn}</small></strong>
+                  <span>{item.help}</span>
+                </div>
+                <button
+                  type="button" role="switch" aria-checked={f[item.key]} aria-label={item.en}
+                  className={`switch ${f[item.key] ? 'on' : ''}`} onClick={() => flip(item)} disabled={saving === item.key}
+                >
+                  <span className="switch-track"><span className="switch-knob" /></span>
+                  <span className="switch-text">{f[item.key] ? 'On' : 'Off'}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

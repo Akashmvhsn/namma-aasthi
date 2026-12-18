@@ -2,9 +2,11 @@ import mongoose from 'mongoose';
 import User, { sellerType } from '../models/User.js';
 import Property, { PUBLIC_FILTER } from '../models/Property.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
+import { assertFeature } from '../services/features.js';
 
 /** POST /api/users/favorites/:propertyId — toggle */
 export const toggleFavorite = asyncHandler(async (req, res) => {
+  await assertFeature('favourites', 'Favourites are turned off on Namma Aasthi right now.');
   const { propertyId } = req.params;
   if (!mongoose.isValidObjectId(propertyId)) throw new ApiError(400, 'Invalid property');
   const exists = await Property.exists({ _id: propertyId });

@@ -8,13 +8,15 @@ import { useLang } from '../context/LangContext.jsx';
 import { useLocations } from '../hooks/useLocations.js';
 import PropertyCard, { ListingBadge, PlaceholderArt } from '../components/PropertyCard.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
-import { Avatar, EmptyState, Loader, Modal } from '../components/Common.jsx';
+import { useCanPost, useFeatures } from '../context/FeaturesContext.jsx';
+import { Avatar, EmptyState, FeatureOff, Loader, Modal } from '../components/Common.jsx';
 import { AccountTypePicker, PostLimit, adsInUse, hasPostLimit } from '../components/AccountType.jsx';
 import { SELLER_TYPES, USER_POST_LIMIT } from '../data/constants.js';
 import { formatPrice, priceSuffix, propertySummary, timeAgo } from '../utils/format.js';
 
 /* ---------------- My Ads ---------------- */
 export function MyAds() {
+  const canPost = useCanPost();
   const { user } = useAuth();
   const { bi } = useLang();
   const [limitOpen, setLimitOpen] = useState(false);
@@ -56,7 +58,7 @@ export function MyAds() {
     <div className="container section">
       <div className="section-head">
         <h1>My Ads <small className="kn">ನನ್ನ ಜಾಹೀರಾತುಗಳು</small></h1>
-        <Link to="/post" className="btn btn-primary"><FaPlus /> Post new</Link>
+        {canPost && <Link to="/post" className="btn btn-primary"><FaPlus /> Post new</Link>}
       </div>
       {hasPostLimit(user) && (
         <div className="limit-note">
@@ -79,7 +81,7 @@ export function MyAds() {
 
       {shown.length === 0 ? (
         <EmptyState icon="📢" title="No ads here yet" kn="ನಿಮ್ಮ ಮೊದಲ ಜಾಹೀರಾತು ಪ್ರಕಟಿಸಿ — ಶುಭವಾಗಲಿ!">
-          <Link to="/post" className="btn btn-primary">Post property</Link>
+          {canPost && <Link to="/post" className="btn btn-primary">Post property</Link>}
         </EmptyState>
       ) : (
         <div className="ad-rows">
@@ -127,10 +129,12 @@ export function MyAds() {
 /* ---------------- Favourites ---------------- */
 export function Favorites() {
   const { user } = useAuth();
+  const { on } = useFeatures();
   const [items, setItems] = useState(null);
   useEffect(() => {
     api.get('/users/favorites').then((r) => setItems(r.data.items)).catch((e) => { toast.error(errMsg(e)); setItems([]); });
   }, []);
+  if (!on('favourites')) return <FeatureOff title="Favourites are turned off for now" kn="ಮೆಚ್ಚಿನವು ಸದ್ಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ" />;
   if (!items) return <Loader full />;
   const visible = items.filter((p) => user?.favorites?.some((f) => String(f) === String(p._id)));
   return (
@@ -149,6 +153,7 @@ export function Favorites() {
 
 /* ---------------- Profile ---------------- */
 export function Profile() {
+  const { on } = useFeatures();
   const { user, updateProfile } = useAuth();
   const { bi, tr } = useLang();
   const { districts } = useLocations();
@@ -225,7 +230,7 @@ export function Profile() {
               {districts.map((d) => <option key={d.name} value={d.name}>{bi(d.name, d.kn)}</option>)}
             </select>
           </label>
-          {user.role !== 'admin' && (
+          {user.role !== 'admin' && (on('agents') || user.accountType === 'agent') && (
             <div className="field">
               <span className="field-label">Account type <small className="kn">ಖಾತೆಯ ಪ್ರಕಾರ</small></span>
               <AccountTypePicker legend={false} value={form.accountType} onChange={(accountType) => setForm({ ...form, accountType })} />
@@ -246,7 +251,7 @@ export function Profile() {
             <input className="input" type="password" minLength={6} value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} required autoComplete="new-password" />
           </label>
           <button type="submit" className="btn btn-outline" disabled={busy}>Update password</button>
-          <div style={{ marginTop: 20 }}><QuoteBanner variant="card" /></div>
+          {on('quotes') && <div style={{ marginTop: 20 }}><QuoteBanner variant="card" /></div>}
         </form>
       </div>
     </div>

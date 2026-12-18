@@ -1,4 +1,4 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { initials } from '../utils/format.js';
 import { mediaUrl } from '../api/client.js';
@@ -17,6 +17,18 @@ export function Loader({ label, full = false }) {
     <div className={`loader ${full ? 'loader--full' : ''}`} role="status">
       <span className="loader-flag" aria-hidden="true"><span /><span /></span>
       <span className="kn kn-keep">{label || tr('Loading…', 'ದಯವಿಟ್ಟು ನಿರೀಕ್ಷಿಸಿ… Loading')}</span>
+    </div>
+  );
+}
+
+/** Shown instead of a page whose feature the admin has switched off (Admin → Features). */
+export function FeatureOff({ title, kn, children }) {
+  return (
+    <div className="container section">
+      <EmptyState icon="⏸️" title={title} kn={kn}>
+        <p className="muted">The Namma Aasthi team has turned this off for now. Please check again later.</p>
+        {children ?? <Link to="/" className="btn btn-primary">Go to the home page</Link>}
+      </EmptyState>
     </div>
   );
 }

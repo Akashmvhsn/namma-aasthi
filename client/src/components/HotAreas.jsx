@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useLang } from '../context/LangContext.jsx';
+import { useFeatures } from '../context/FeaturesContext.jsx';
 import { useLocations } from '../hooks/useLocations.js';
 
 /**
@@ -11,7 +12,8 @@ export default function HotAreas({ selected = [], onPick, limit = 12 }) {
   const { hotCities } = useLocations();
   const [cityId, setCityId] = useState('');
   const [showAll, setShowAll] = useState(false);
-  if (!hotCities.length) return null;
+  const { on } = useFeatures();
+  if (!hotCities.length || !on('hotAreas')) return null;
 
   const city = hotCities.find((c) => c.id === cityId)
     || hotCities.find((c) => c.areas.some((a) => selected.includes(a.id)))

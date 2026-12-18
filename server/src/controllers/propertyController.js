@@ -5,6 +5,7 @@ import { parsePropertyInput, PINCODE_RX } from '../utils/propertyInput.js';
 import { removeUploadedFiles, storeFile, storeFiles } from '../utils/files.js';
 import { sellerType } from '../models/User.js';
 import { assertCanPost, postingQuota } from '../services/postingService.js';
+import { assertFeature } from '../services/features.js';
 import { HOT_AREA_MAP, HOT_AREAS } from '../data/hotAreas.js';
 
 /** Upload new images + optional video; on any failure, remove what was already stored. */
@@ -20,7 +21,7 @@ async function storeMedia(images, video) {
 }
 const mediaNames = ({ storedImages, storedVideo }) => [...storedImages.map((i) => i.filename), storedVideo?.filename];
 import {
-  LISTING_TYPES, ALL_CATEGORIES, BHK_TYPES, AREA_UNITS, FACING, FURNISHING, MIN_IMAGES, MAX_IMAGES, MAX_IMAGE_MB, STATUSES,
+  LISTING_TYPES, ALL_CATEGORIES, BHK_TYPES, LEVELS, AREA_UNITS, FACING, FURNISHING, MIN_IMAGES, MAX_IMAGES, MAX_IMAGE_MB, STATUSES,
 } from '../data/constants.js';
 
 const SORTS = {
@@ -108,6 +109,8 @@ export const listProperties = asyncHandler(async (req, res) => {
   if (categories.length) filter.category = { $in: categories };
   const bhks = csv(q.bhk, BHK_TYPES);
   if (bhks.length) filter.bhk = { $in: bhks };
+  const levels = csv(q.levels, LEVELS);
+  if (levels.length) filter.levels = { $in: levels };
   const facing = csv(q.facing, FACING);
   if (facing.length) filter.facing = { $in: facing };
   const furnishing = csv(q.furnishing, FURNISHING);
@@ -258,6 +261,7 @@ export const getContact = asyncHandler(async (req, res) => {
   if (!property) throw new ApiError(404, 'Property not found');
   const privileged = req.user.role === 'admin' || String(property.owner?._id) === String(req.user._id);
   if ((property.adminHidden || property.ownerBlocked) && !privileged) throw new ApiError(404, 'This ad is no longer available');
+  if (!privileged) await assertFeature('phone', 'Phone numbers are hidden on Namma Aasthi right now.');
   const phone = property.contactPhone || property.owner?.phone;
   if (!phone) throw new ApiError(404, 'The seller has not shared a phone number');
   res.json({ name: property.owner?.name, phone });
@@ -287,6 +291,8 @@ export const similarProperties = asyncHandler(async (req, res) => {
 export const createProperty = asyncHandler(async (req, res) => {
   const images = req.files?.images || [];
   const video = req.files?.video?.[0];
+  if (req.user.role !== 'admin') await assertFeature('posting', 'Posting new ads is paused on Namma Aasthi right now. Please try again later.');
+  if (video) await assertFeature('videos', 'Videos are turned off right now. Please post the ad without a video.');
   await assertCanPost(req.user);
   checkImageSizes(images);
   if (images.length < MIN_IMAGES) throw new ApiError(400, `Please add at least ${MIN_IMAGES} photos of the property`);
@@ -326,6 +332,7 @@ export const updateProperty = asyncHandler(async (req, res) => {
   const property = await loadOwned(req.params.id, req.user);
   const newImages = req.files?.images || [];
   const newVideo = req.files?.video?.[0];
+  if (newVideo) await assertFeature('videos', 'Videos are turned off right now. Please save the ad without a new video.');
   checkImageSizes(newImages);
 
   const raw = parseData(req);

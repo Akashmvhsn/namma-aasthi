@@ -4,6 +4,7 @@ import Message from '../models/Message.js';
 import Property from '../models/Property.js';
 import User from '../models/User.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
+import { assertFeature } from '../services/features.js';
 import { getConversationForUser, markRead, sendMessage } from '../services/chatService.js';
 
 const PROPERTY_FIELDS = 'title images price listingType status location category bhk area owner';
@@ -24,6 +25,7 @@ const populated = (query) =>
 
 /** POST /api/chat/conversations { propertyId } — get or create the buyer↔seller thread for a property */
 export const startConversation = asyncHandler(async (req, res) => {
+  await assertFeature('chat', 'Chat is turned off on Namma Aasthi right now.');
   const { propertyId } = req.body;
   if (!mongoose.isValidObjectId(propertyId)) throw new ApiError(400, 'Invalid property');
   const property = await Property.findById(propertyId).select('owner status adminHidden ownerBlocked');

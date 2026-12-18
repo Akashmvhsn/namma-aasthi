@@ -8,10 +8,12 @@ import FilterPanel from '../components/FilterPanel.jsx';
 import PropertyCard from '../components/PropertyCard.jsx';
 import ResultsMap from '../components/ResultsMap.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
+import BudgetChips from '../components/BudgetChips.jsx';
 import { EmptyState, Loader, Pagination } from '../components/Common.jsx';
 import { bi, useLang } from '../context/LangContext.jsx';
+import { useFeatures } from '../context/FeaturesContext.jsx';
 import {
-  AGE_MAP, AREA_UNIT_MAP, BHK_MAP, CATEGORY_MAP, FACING_MAP, LISTING_MAP, SORTS,
+  AGE_MAP, AREA_UNIT_MAP, BHK_MAP, CATEGORY_MAP, FACING_MAP, LEVEL_MAP, LISTING_MAP, SORTS,
 } from '../data/constants.js';
 import { formatPrice } from '../utils/format.js';
 import { areaLabel } from '../utils/areas.js';
@@ -49,8 +51,10 @@ function activeChips(f, areas) {
   if (f.lat && f.lng) chips.push({ label: `${f.radius || 10} km around ${f.place || 'point'}`, keys: ['lat', 'lng', 'radius', 'place'] });
   if (f.category) chips.push({ label: csvLabels(f.category, CATEGORY_MAP), keys: ['category'] });
   if (f.bhk) chips.push({ label: csvLabels(f.bhk, BHK_MAP, 'label'), keys: ['bhk'] });
+  if (f.levels) chips.push({ label: csvLabels(f.levels, LEVEL_MAP), keys: ['levels'] });
   if (f.minPrice || f.maxPrice) {
-    chips.push({ label: `${f.minPrice ? formatPrice(f.minPrice) : 'Any'} – ${f.maxPrice ? formatPrice(f.maxPrice) : 'Any'}`, keys: ['minPrice', 'maxPrice'] });
+    const label = !f.minPrice ? `Under ${formatPrice(f.maxPrice)}` : `${formatPrice(f.minPrice)} – ${f.maxPrice ? formatPrice(f.maxPrice) : 'Any'}`;
+    chips.push({ label, keys: ['minPrice', 'maxPrice'] });
   }
   if (f.age) chips.push({ label: `Age: ${AGE_MAP[f.age]?.en || f.age}`, keys: ['age'] });
   if (f.dimension) chips.push({ label: `${f.dimension} ft`, keys: ['dimension'] });
@@ -84,6 +88,8 @@ export default function Properties() {
   const [data, setData] = useState({ items: [], total: 0, pages: 0, page: 1 });
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState('grid');
+  const { on } = useFeatures();
+  const mapView = view === 'map' && on('map');
   const [drawer, setDrawer] = useState(false);
 
   useEffect(() => {
@@ -145,12 +151,24 @@ export default function Properties() {
                 <option key={s.value} value={s.value} disabled={s.value === 'nearest' && !hasGeo}>{s.en}</option>
               ))}
             </select>
-            <div className="segmented segmented-sm">
-              <button type="button" className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')} aria-label="Grid view"><FaThLarge /></button>
-              <button type="button" className={view === 'map' ? 'on' : ''} onClick={() => setView('map')} aria-label="Map view"><FaMap /></button>
-            </div>
+            {on('map') && (
+              <div className="segmented segmented-sm">
+                <button type="button" className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')} aria-label="Grid view"><FaThLarge /></button>
+                <button type="button" className={view === 'map' ? 'on' : ''} onClick={() => setView('map')} aria-label="Map view"><FaMap /></button>
+              </div>
+            )}
           </div>
         </div>
+
+        {on('budgetChips') && (
+          <div className="budget-quick">
+            <span className="budget-quick-label">Budget <small className="kn">ಬಜೆಟ್</small></span>
+            <BudgetChips
+              listingType={filters.listingType} minPrice={filters.minPrice} maxPrice={filters.maxPrice}
+              onPick={(max) => update({ minPrice: '', maxPrice: max, listingType: filters.listingType || (max ? 'sale' : '') })}
+            />
+          </div>
+        )}
 
         {chips.length > 0 && (
           <div className="active-chips">
@@ -170,7 +188,7 @@ export default function Properties() {
             <p className="muted">Try a nearby area or pincode, a bigger radius or a wider price range.</p>
             <button type="button" className="btn btn-outline" onClick={() => setParams({})}>Clear filters</button>
           </EmptyState>
-        ) : view === 'map' ? (
+        ) : mapView ? (
           <ResultsMap items={data.items} centre={centre} radiusKm={hasGeo ? Number(filters.radius) || 10 : null} />
         ) : (
           <div className="grid-cards">
@@ -179,7 +197,7 @@ export default function Properties() {
         )}
 
         <Pagination page={data.page} pages={data.pages} onChange={(page) => update({ page: String(page) })} />
-        <div className="browse-quote"><QuoteBanner variant="strip" /></div>
+        {on('quotes') && <div className="browse-quote"><QuoteBanner variant="strip" /></div>}
       </section>
     </div>
   );

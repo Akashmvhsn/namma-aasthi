@@ -6,30 +6,46 @@ import {
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLang } from '../context/LangContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
+import { useCanPost, useFeatures } from '../context/FeaturesContext.jsx';
 import KarnatakaFlag, { FlagStripe } from './KarnatakaFlag.jsx';
 import { Avatar } from './Common.jsx';
 import { PINCODE_RX } from '../utils/areas.js';
 
 /** "ಕ → En": switch the whole site between bilingual (Kannada + English) and English only. */
 export function LangToggle() {
-  const { isEn, toggle } = useLang();
-  const ka = <span className="lang-ka kn kn-keep">ಕ</span>;
+  const { isEn, toggle, setLang } = useLang();
+  const { on } = useFeatures();
+  const allowed = on('langToggle');
+  // switched off by the admin: everyone gets the bilingual site, including those who had chosen English
+  useEffect(() => {
+    if (!allowed && isEn) setLang('kn');
+  }, [allowed, isEn, setLang]);
+  if (!allowed) return null;
+  // Every word is in its own element, so switching never removes a bare text node: that is what
+  // crashed React ("removeChild … not a child") when a browser translator had rewritten the text.
+  const ka = <span key="ka" className="lang-ka kn kn-keep">ಕ</span>;
+  const en = <span key="en" className="lang-en">En</span>;
+  const [from, to] = isEn ? [en, ka] : [ka, en];
   return (
     <button
       type="button"
+      translate="no"
       className={`lang-toggle ${isEn ? 'is-en' : ''}`}
       onClick={toggle}
       aria-label={isEn ? 'Show Kannada · ಕನ್ನಡ ತೋರಿಸಿ' : 'Translate to English'}
       title={isEn ? 'ಕನ್ನಡ ತೋರಿಸಿ · Show Kannada' : 'Translate Kannada to English'}
     >
       <FaLanguage aria-hidden="true" className="lang-icon" />
-      {isEn ? <>En <span className="lang-arrow" aria-hidden="true">→</span> {ka}</> : <>{ka} <span className="lang-arrow" aria-hidden="true">→</span> En</>}
+      {from}
+      <span className="lang-arrow" aria-hidden="true">→</span>
+      {to}
     </button>
   );
 }
 
 function UserMenu({ user, onLogout }) {
   const { tr } = useLang();
+  const { on } = useFeatures();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   const location = useLocation();
@@ -58,8 +74,8 @@ function UserMenu({ user, onLogout }) {
             <Link to="/admin" className="dropdown-admin"><FaUserShield /> Admin panel <small className="kn">ನಿರ್ವಾಹಕ</small></Link>
           )}
           <Link to="/my-ads"><FaListUl /> My Ads <small className="kn">ನನ್ನ ಜಾಹೀರಾತುಗಳು</small></Link>
-          <Link to="/favorites"><FaHeart /> Favourites <small className="kn">ಮೆಚ್ಚಿನವು</small></Link>
-          <Link to="/chat"><FaComments /> Messages <small className="kn">ಸಂದೇಶಗಳು</small></Link>
+          {on('favourites') && <Link to="/favorites"><FaHeart /> Favourites <small className="kn">ಮೆಚ್ಚಿನವು</small></Link>}
+          {on('chat') && <Link to="/chat"><FaComments /> Messages <small className="kn">ಸಂದೇಶಗಳು</small></Link>}
           <Link to="/profile"><FaUserCircle /> Profile <small className="kn">ನನ್ನ ಖಾತೆ</small></Link>
           <button type="button" onClick={onLogout}><FaSignOutAlt /> Logout <small className="kn">ನಿರ್ಗಮಿಸಿ</small></button>
         </div>
@@ -72,6 +88,8 @@ export default function Navbar() {
   const { user, logout } = useAuth();
   const { unread } = useSocket();
   const { tr } = useLang();
+  const { on } = useFeatures();
+  const canPost = useCanPost();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
 
@@ -108,7 +126,7 @@ export default function Navbar() {
           <NavLink to="/properties" className="nav-link">
             <FaThLarge /> <span>Properties <small className="kn">ಆಸ್ತಿಗಳು</small></span>
           </NavLink>
-          {user && (
+          {user && on('chat') && (
             <NavLink to="/chat" className="nav-link nav-chat">
               <FaComments /> <span>Chats <small className="kn">ಸಂದೇಶ</small></span>
               {unread > 0 && <span className="count-badge">{unread > 99 ? '99+' : unread}</span>}
@@ -127,9 +145,11 @@ export default function Navbar() {
               Login <small className="kn">ಲಾಗಿನ್</small>
             </Link>
           )}
-          <Link to="/post" className="btn btn-primary btn-sell">
-            <FaPlus /> <span>Post Property <small className="kn">ಆಸ್ತಿ ಸೇರಿಸಿ</small></span>
-          </Link>
+          {canPost && (
+            <Link to="/post" className="btn btn-primary btn-sell">
+              <FaPlus /> <span>Post Property <small className="kn">ಆಸ್ತಿ ಸೇರಿಸಿ</small></span>
+            </Link>
+          )}
         </nav>
       </div>
     </header>
@@ -140,15 +160,19 @@ export function MobileNav() {
   const { user } = useAuth();
   const { unread } = useSocket();
   const { isEn, tr } = useLang();
+  const { on } = useFeatures();
+  const canPost = useCanPost();
   return (
     <nav className={`mobile-nav ${isEn ? 'mobile-nav--en' : ''}`} aria-label="Mobile navigation">
       <NavLink to="/" end><FaHome /><span>{tr('Home', 'ಮುಖಪುಟ')}</span></NavLink>
       <NavLink to="/properties"><FaSearch /><span>{tr('Search', 'ಹುಡುಕಿ')}</span></NavLink>
-      <NavLink to="/post" className="mobile-sell"><span className="mobile-sell-btn"><FaPlus /></span><span>{tr('Post', 'ಸೇರಿಸಿ')}</span></NavLink>
-      <NavLink to="/chat" className="mobile-chat">
-        <FaComments /><span>{tr('Chats', 'ಸಂದೇಶ')}</span>
-        {unread > 0 && <span className="count-badge">{unread > 99 ? '99+' : unread}</span>}
-      </NavLink>
+      {canPost && <NavLink to="/post" className="mobile-sell"><span className="mobile-sell-btn"><FaPlus /></span><span>{tr('Post', 'ಸೇರಿಸಿ')}</span></NavLink>}
+      {on('chat') && (
+        <NavLink to="/chat" className="mobile-chat">
+          <FaComments /><span>{tr('Chats', 'ಸಂದೇಶ')}</span>
+          {unread > 0 && <span className="count-badge">{unread > 99 ? '99+' : unread}</span>}
+        </NavLink>
+      )}
       <NavLink to={user ? '/my-ads' : '/login'}><FaUserCircle /><span>{user ? tr('My ads', 'ನನ್ನದು') : tr('Login', 'ಲಾಗಿನ್')}</span></NavLink>
     </nav>
   );

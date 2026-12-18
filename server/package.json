@@ -11,10 +11,11 @@
     "seed": "node src/seed.js",
     "seed:clear": "node src/seed.js --clear",
     "create-admin": "node src/scripts/createAdmin.js",
-    "migrate-uploads": "node src/scripts/migrateUploads.js"
+    "migrate-uploads": "node src/scripts/migrateUploads.js",
+    "test-mail": "node src/scripts/testMail.js"
   },
   "engines": {
-    "node": ">=18.18"
+    "node": ">=20"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",
@@ -28,6 +29,7 @@
     "mongoose": "^8.9.5",
     "morgan": "^1.10.0",
     "multer": "^2.0.2",
+    "nodemailer": "^10.6.7",
     "socket.io": "^4.8.1"
   }
 }

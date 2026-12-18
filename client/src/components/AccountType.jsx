@@ -5,6 +5,7 @@ import { FaUser, FaUserTie } from 'react-icons/fa';
 import { errMsg } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLang } from '../context/LangContext.jsx';
+import { useFeatures } from '../context/FeaturesContext.jsx';
 import { USER_POST_LIMIT } from '../data/constants.js';
 
 const TYPES = [
@@ -39,6 +40,8 @@ export function AccountTypePicker({ value, onChange, legend = true }) {
 export function PostLimit({ full = true, onSwitched, onManage }) {
   const { updateProfile } = useAuth();
   const { bi } = useLang();
+  const { on } = useFeatures();
+  const agents = on('agents');
   const [busy, setBusy] = useState(false);
 
   const switchToAgent = async () => {
@@ -61,14 +64,20 @@ export function PostLimit({ full = true, onSwitched, onManage }) {
       ) : (
         <h2>Post without a limit <small className="kn">ಮಿತಿಯಿಲ್ಲದೆ ಜಾಹೀರಾತು ನೀಡಿ</small></h2>
       )}
-      <p>
-        A user account can have {USER_POST_LIMIT} available ads at a time. Switch to an agent account to post without a limit
-        {full ? ', or mark one ad as sold (or delete it) to make room.' : '. Buyers will see “Agent” on your ads.'}
-      </p>
+      {agents ? (
+        <p>
+          A user account can have {USER_POST_LIMIT} available ads at a time. Switch to an agent account to post without a limit
+          {full ? ', or mark one ad as sold (or delete it) to make room.' : '. Buyers will see “Agent” on your ads.'}
+        </p>
+      ) : (
+        <p>A user account can have {USER_POST_LIMIT} available ads at a time. Mark one ad as sold (or delete it) to make room.</p>
+      )}
       <div className="post-limit-actions">
-        <button type="button" className="btn btn-primary" onClick={switchToAgent} disabled={busy}>
-          <span>Switch to agent account<span className="kn kn-sep">ಏಜೆಂಟ್ ಖಾತೆ</span></span>
-        </button>
+        {agents && (
+          <button type="button" className="btn btn-primary" onClick={switchToAgent} disabled={busy}>
+            <span>Switch to agent account<span className="kn kn-sep">ಏಜೆಂಟ್ ಖಾತೆ</span></span>
+          </button>
+        )}
         {full && <Link to="/my-ads" className="btn btn-outline" onClick={onManage}>{bi('Manage my ads', 'ನನ್ನ ಜಾಹೀರಾತುಗಳು')}</Link>}
       </div>
     </div>

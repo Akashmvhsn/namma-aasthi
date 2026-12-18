@@ -1,9 +1,13 @@
 import { Link } from 'react-router-dom';
 import KarnatakaFlag from './KarnatakaFlag.jsx';
+import PaymentNotice from './PaymentNotice.jsx';
+import { useCanPost, useFeatures } from '../context/FeaturesContext.jsx';
 import { useLang } from '../context/LangContext.jsx';
 
 export default function Footer() {
   const { bi, tr } = useLang();
+  const { on } = useFeatures();
+  const canPost = useCanPost();
   return (
     <footer className="footer">
       <div className="footer-band" aria-hidden="true"><span /><span /></div>
@@ -37,13 +41,16 @@ export default function Footer() {
         </div>
         <div>
           <h4>Sell <small className="kn">ಮಾರಾಟ</small></h4>
-          <Link to="/post">Post your property free</Link>
+          {canPost && <Link to="/post">Post your property free</Link>}
           <Link to="/my-ads">Manage my ads</Link>
-          <Link to="/chat">Messages</Link>
+          {on('chat') && <Link to="/chat">Messages</Link>}
           <p className="footer-tip">
             {tr('Check the Khata, Pahani (RTC) and EC documents before paying any advance.', <span className="kn">ಮುಂಗಡ ಪಾವತಿಸುವ ಮುನ್ನ ಖಾತಾ, ಪಹಣಿ (RTC), EC ದಾಖಲೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.</span>)}
           </p>
         </div>
+      </div>
+      <div className="container footer-disclaimer">
+        <PaymentNotice variant="footer" />
       </div>
       <div className="container footer-bottom">
         <span className="footer-slogan">{tr('Victory to glorious Kannada · Jai Karnataka', <span className="kn">ಸಿರಿಗನ್ನಡಂ ಗೆಲ್ಗೆ · ಜೈ ಕರ್ನಾಟಕ</span>)}</span>

@@ -15,11 +15,13 @@ The theme uses the yellow–red Kannada flag colours, with Kannada labels and ro
 | **Admin's own ads** | Ads posted by an admin show the phone number only; in-app chat is off and nothing says who posted them |
 | **EMI calculator** | On every sale ad: monthly reducing balance, loan capped by RBI's loan-to-value limits (90% up to ₹30 lakh, 80% up to ₹75 lakh, 75% above), year-by-year table. Example rates and loan periods are at the top of `client/src/utils/emi.js`; review the rates when banks change them |
 | **Sign-in** | **Mobile number OR email** with the same password |
+| **Forgot password** | Login → *Forgot password?* An account with an email gets a 6-digit code by email (SMTP such as Gmail, or Brevo, see 3d), valid 15 minutes. An account without email (or a site without email set up) shows up in **Admin → Users → Asked for a new password**: the admin calls the registered mobile number and presses **Reset code**, and the user enters that code (valid 24 hours). Each code allows 5 wrong tries; a reset signs the account out on every other device |
 | **Admin panel** | Separate login at `/admin/login` and dashboard at `/admin`: overview stats, moderate (hide/unhide/delete) listings, block/unblock/delete users, grant or remove admin. Regular users get "Access denied"; every admin API is checked on the server |
-| **Post property** | Sale / Rent / Lease (ಭೋಗ್ಯ), **max 10 photos + 1 video** (photos are compressed in the browser), map pin, edit, mark sold, hide, delete |
+| **Admin → Features** | On/off switches for what users see: chat, seller phone numbers, favourites, share buttons, posting by users, new sign-ups, agent accounts, videos, EMI calculator, maps, similar properties, home photo slider, hot areas, budget capsules, Kannada quotes and the ಕ → En button. Everything is on until switched off. The API also refuses the actions of a switched-off feature (chat, phone numbers, favourites, posting, sign-ups, agent accounts, videos); admins can still post when posting is off |
+| **Post property** | 5 short cards: type (with BHK and single floor / duplex / triplex for homes) → size, price & optional details → location → photos → title & contact. Homes (flat, house, villa) are priced by the **total only**. For sites and farm land on sale the owner types the **price per sq.ft / acre / gunta…** and the total is worked out (or types the total and the price per unit is worked out). The title is written from the details and can be changed. **Max 10 photos + 1 video** (photos are compressed in the browser), optional map pin, edit, mark sold, hide, delete |
 | **Storage** | Photos and videos go to **AWS S3** when `S3_BUCKET` is set (recommended, see 3c). Otherwise they're stored in MongoDB **GridFS** in the same Atlas database and streamed from `/api/media/:id` (with range support for video). Each file remembers where it lives, so switching storage never breaks old listings |
 | **Farmers** | Agricultural land and farm houses in **acre / gunta / cent / hectare**, water source, soil, crops, RTC/Pahani, survey no., land conversion status, price per acre |
-| **Filters** | District (all 31) → Taluk (239), **radius around a point** (near me / pick on map / taluk centre), price, property age, site dimension (30×40…), area range in any unit, BHK (1RK…5+BHK), category, Sale/Rent/Lease, facing |
+| **Filters** | District (all 31) → Taluk (239), **radius around a point** (near me / pick on map / taluk centre), **budget capsules** (under ₹5 / 10 / 20 / 25 / 50 lakh, or monthly amounts for rent; change them in `BUDGETS` in `client/src/data/constants.js`), price range, duplex / triplex, property age, site dimension (30×40…), area range in any unit, BHK (1RK…5+BHK), category, Sale/Rent/Lease, facing |
 | **Chat** | (Not on ads posted by an admin.) Real-time buyer ↔ seller chat per property: typing indicator, read receipts ✓✓, online status, unread badges, Kannada quick replies, toast notifications |
 | **Extras** | Map view of results, favourites, similar properties, WhatsApp share, safety tips (Khata/RTC/EC), mobile bottom navigation |
 
@@ -144,6 +146,27 @@ S3 costs about $0.025 per GB a month, and photos load straight from S3 even whil
 
 The admin overview's **Photos & videos** tile shows S3 usage. To serve photos through CloudFront or your own domain, set `S3_PUBLIC_URL` (applies to new uploads).
 
+### 3d. Forgot-password emails (optional)
+
+Without email settings, forgot-password still works through the admin (see Features). There are two ways to send the codes by email. If both are set, SMTP is tried first and Brevo is used when SMTP fails; if every way fails, the user is sent to the admin instead.
+
+**SMTP, e.g. a Gmail account.** Turn on 2-Step Verification for the Google account, create an **App Password** (Google Account → Security → App passwords), and set:
+```
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_USER=youraccount@gmail.com
+SMTP_PASS=the 16-letter app password
+```
+Check them with `cd server && npm run test-mail`: it logs in and sends a test email to `SMTP_USER`. Gmail sends up to about 500 emails a day.
+**Render's free plan blocks SMTP** (ports 465 and 587), so these work on your computer and on a paid Render instance, but not on Render Free. There, use Brevo:
+
+**Brevo (free plan, sends over HTTPS, so it works on Render Free).**
+1. Make a free account at brevo.com. Under **Senders, domains & dedicated IPs → Senders**, add and verify the address the emails come from.
+2. Under **SMTP & API → API keys**, create a key.
+3. **Render → Environment:** add `BREVO_API_KEY` (the key) and `MAIL_FROM` (the verified address); `MAIL_FROM_NAME` is optional. Save, and Render redeploys.
+
+On your own computer with no email settings at all, the code is printed in the API's terminal instead of being emailed.
+
 **Updating:** API → push to GitHub (Render redeploys automatically). Website → build again and re-upload (step 6).
 
 **Admin:** the live API uses the same Atlas database, so an admin created locally with `npm run create-admin` works at `<your website>/admin/login`.
@@ -191,8 +214,9 @@ client/src
 |---|---|---|
 | POST | `/api/auth/register` `{ name, phone, email?, password, accountType?: user or agent }` | – |
 | POST | `/api/auth/login` `{ identifier: phone or email, password }` | – |
+| POST | `/api/auth/forgot-password` `{ identifier }` → `{ via: email or admin }`, `/api/auth/reset-password` `{ identifier, code, password }` | – |
 | GET/PUT | `/api/auth/me` | ✔ |
-| GET | `/api/properties?area&pincode&district&taluk&listingType&category&bhk&minPrice&maxPrice&minAge&maxAge&minArea&maxArea&areaUnit&dimension&facing&lat&lng&radius&q&sort&page` | – |
+| GET | `/api/properties?area&pincode&district&taluk&listingType&category&bhk&levels&minPrice&maxPrice&minAge&maxAge&minArea&maxArea&areaUnit&dimension&facing&lat&lng&radius&q&sort&page` | – |
 | GET | `/api/properties/:id`, `/api/properties/:id/similar` | – |
 | GET | `/api/properties/:id/contact` | ✔ |
 | GET | `/api/properties/quota` (`{ limit, used, canPost }`) | ✔ |
@@ -200,9 +224,11 @@ client/src
 | PATCH / DELETE | `/api/properties/:id/status`, `/api/properties/:id` | owner |
 | GET/POST | `/api/users/favorites[/:propertyId]` | ✔ |
 | GET/POST | `/api/chat/conversations`, `/api/chat/conversations/:id/messages`, `/api/chat/conversations/:id/read`, `/api/chat/unread` | ✔ |
-| GET | `/api/meta/locations`, `/api/meta/stats` | – |
+| GET | `/api/meta/locations`, `/api/meta/stats`, `/api/meta/features` (which features are on) | – |
 | POST | `/api/admin/login` `{ identifier, password }` | admin only |
-| GET | `/api/admin/stats`, `/api/admin/properties`, `/api/admin/users` | admin |
+| GET | `/api/admin/stats`, `/api/admin/properties`, `/api/admin/users?reset=asked` | admin |
+| POST | `/api/admin/users/:id/reset-code` → a one-time code to read out on a call | admin |
+| GET / PATCH | `/api/admin/features` → the on/off switches (PATCH `{ "chat": false }`) | admin |
 | PATCH / DELETE | `/api/admin/properties/:id` `{ adminHidden, adminNote }`, `/api/admin/users/:id` `{ role, blocked }` | admin |
 
 Socket events: `message:send` (with ack), `message:new`, `typing`, `conversation:read`, `messages:read`, `presence`, `presence:query`.
@@ -212,6 +238,6 @@ Socket events: `message:send` (with ack), `message:new`, `typing`, `conversation
 - Maps use free **OpenStreetMap** tiles and **Nominatim** place search (no API key). For high traffic, switch to a commercial tile or geocoding provider; their free usage policies limit heavy use.
 - Taluk list follows the latest reorganisation (31 districts including Vijayanagara and Bengaluru South (Ramanagara)). Edit `server/src/data/karnataka.js` if the government adds more taluks.
 - Pincodes were checked against the GeoNames copy of the India Post list; area positions come from OpenStreetMap. Add or change areas in `server/src/data/hotAreas.js`.
-- "Forgot password" isn't included because it needs an SMS or email provider.
+- Forgot password has no SMS option: SMS costs money per message. Email (Brevo) or the admin's call covers every account.
 
 **ಸಿರಿಗನ್ನಡಂ ಗೆಲ್ಗೆ · ಜೈ ಕರ್ನಾಟಕ**

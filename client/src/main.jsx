@@ -8,11 +8,13 @@ import App from './App.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { SocketProvider } from './context/SocketContext.jsx';
 import { LangProvider } from './context/LangContext.jsx';
+import { FeaturesProvider } from './context/FeaturesContext.jsx';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
       <LangProvider>
+        <FeaturesProvider>
         <AuthProvider>
           <SocketProvider>
             <App />
@@ -25,6 +27,7 @@ ReactDOM.createRoot(document.getElementById('root')).render(
             />
           </SocketProvider>
         </AuthProvider>
+        </FeaturesProvider>
       </LangProvider>
     </BrowserRouter>
   </React.StrictMode>

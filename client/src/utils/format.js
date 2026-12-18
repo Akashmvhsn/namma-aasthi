@@ -1,4 +1,4 @@
-import { AREA_UNIT_MAP, BHK_MAP, CATEGORY_MAP, LISTING_MAP } from '../data/constants.js';
+import { AREA_UNIT_MAP, BHK_MAP, BHK_REQUIRED, CATEGORY_MAP, LEVEL_MAP, LISTING_MAP } from '../data/constants.js';
 import { bi } from '../context/LangContext.jsx';
 
 const round = (v, d = 2) => {
@@ -32,8 +32,13 @@ export function acreGunta(areaSqft) {
   return [acres && `${acres} Acre`, guntas && `${guntas} Gunta`].filter(Boolean).join(' ') || '< 1 Gunta';
 }
 
+/** Sale price per the unit the owner used (₹2.5 Lakh / acre, ₹4,500 / sq.ft). Not for homes: a flat, house or villa has only a total price. */
 export function pricePerUnit(p) {
-  if (!p?.price || !p?.areaSqft || p.listingType !== 'sale') return '';
+  if (!p?.price || p.listingType !== 'sale' || BHK_REQUIRED.includes(p.category)) return '';
+  const unit = AREA_UNIT_MAP[p.area?.unit];
+  const value = Number(p.area?.value);
+  if (unit && unit.value !== 'sqft' && value > 0) return `${formatPrice(Math.round(p.price / value))} / ${unit.en.toLowerCase()}`;
+  if (!p.areaSqft) return '';
   if (['agricultural', 'farmhouse'].includes(p.category) && p.areaSqft >= 43560 / 4) {
     return `${formatPrice(p.price / (p.areaSqft / 43560))} / acre`;
   }
@@ -41,6 +46,8 @@ export function pricePerUnit(p) {
 }
 
 export const bhkLabel = (v) => BHK_MAP[v]?.label || '';
+/** "Duplex" / "Triplex"; nothing for single-floor homes */
+export const levelsLabel = (v) => (v && v !== 'single' ? LEVEL_MAP[v]?.en || '' : '');
 export const categoryLabel = (v) => CATEGORY_MAP[v]?.en || v;
 export const listingLabel = (v) => LISTING_MAP[v] || { en: v, kn: v };
 
@@ -77,5 +84,5 @@ export const formatDistance = (metres) =>
   metres == null ? '' : metres < 1000 ? `${Math.round(metres)} m away` : `${round(metres / 1000, 1)} km away`;
 
 export function propertySummary(p) {
-  return [bhkLabel(p.bhk), categoryLabel(p.category), formatArea(p.area)].filter(Boolean).join(' · ');
+  return [bhkLabel(p.bhk), levelsLabel(p.levels), categoryLabel(p.category), formatArea(p.area)].filter(Boolean).join(' · ');
 }

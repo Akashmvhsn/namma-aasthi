@@ -5,15 +5,17 @@ import { useLocations } from '../hooks/useLocations.js';
 import { geocode, getCurrentPosition } from '../utils/geo.js';
 import { formatPrice } from '../utils/format.js';
 import {
-  AGE_BUCKETS, AREA_UNITS, BHK_TYPES, CATEGORIES, DIMENSIONS, FACING, LISTING_TYPES,
+  AGE_BUCKETS, AREA_UNITS, BHK_TYPES, CATEGORIES, DIMENSIONS, FACING, LEVELS, LISTING_TYPES,
 } from '../data/constants.js';
 import LocationPicker from './LocationPicker.jsx';
 import HotAreas from './HotAreas.jsx';
+import { useFeatures } from '../context/FeaturesContext.jsx';
+import BudgetChips from './BudgetChips.jsx';
 import { Modal } from './Common.jsx';
 import { useLang } from '../context/LangContext.jsx';
 
 export const EMPTY_FILTERS = {
-  listingType: '', area: '', pincode: '', district: '', taluk: '', category: '', bhk: '', minPrice: '', maxPrice: '', age: '',
+  listingType: '', area: '', pincode: '', district: '', taluk: '', category: '', bhk: '', levels: '', minPrice: '', maxPrice: '', age: '',
   minArea: '', maxArea: '', areaUnit: 'sqft', dimension: '', facing: '', lat: '', lng: '', radius: '', place: '',
 };
 export const FILTER_KEYS = Object.keys(EMPTY_FILTERS);
@@ -30,6 +32,7 @@ const Section = ({ title, kn, children, extra }) => (
 );
 
 export default function FilterPanel({ filters, onApply, onClose }) {
+  const { on } = useFeatures();
   const { districts, getDistrict } = useLocations();
   const { bi } = useLang();
   const [draft, setDraft] = useState({ ...EMPTY_FILTERS, ...filters });
@@ -143,13 +146,15 @@ export default function FilterPanel({ filters, onApply, onClose }) {
           </div>
         </Section>
 
-        <Section
-          title="Hot cities & areas"
-          kn="ಜನಪ್ರಿಯ ಪ್ರದೇಶಗಳು"
-          extra={draft.area && <button type="button" className="link-btn" onClick={() => set('area', '')}>Clear</button>}
-        >
-          <HotAreas selected={draft.area ? draft.area.split(',') : []} onPick={toggleArea} limit={6} />
-        </Section>
+        {on('hotAreas') && (
+          <Section
+            title="Hot cities & areas"
+            kn="ಜನಪ್ರಿಯ ಪ್ರದೇಶಗಳು"
+            extra={draft.area && <button type="button" className="link-btn" onClick={() => set('area', '')}>Clear</button>}
+          >
+            <HotAreas selected={draft.area ? draft.area.split(',') : []} onPick={toggleArea} limit={6} />
+          </Section>
+        )}
 
         <Section title="Pincode" kn="ಪಿನ್ ಕೋಡ್">
           <input className="input" inputMode="numeric" placeholder="e.g. 560066" value={draft.pincode} onChange={onPincode} aria-label="Pincode" />
@@ -192,16 +197,18 @@ export default function FilterPanel({ filters, onApply, onClose }) {
                   </button>
                 ))}
               </div>
-              <button type="button" className="btn btn-outline btn-sm btn-block" onClick={openMap}><FaMapMarkedAlt /> Change on map</button>
+              {on('map') && <button type="button" className="btn btn-outline btn-sm btn-block" onClick={openMap}><FaMapMarkedAlt /> Change on map</button>}
             </div>
           ) : (
             <div className="radius-actions">
               <button type="button" className="btn btn-outline btn-sm" onClick={useMyLocation} disabled={busy}>
                 <FaCrosshairs /> Near me <small className="kn">ನನ್ನ ಹತ್ತಿರ</small>
               </button>
-              <button type="button" className="btn btn-outline btn-sm" onClick={openMap}>
-                <FaMapMarkedAlt /> Pick on map
-              </button>
+              {on('map') && (
+                <button type="button" className="btn btn-outline btn-sm" onClick={openMap}>
+                  <FaMapMarkedAlt /> Pick on map
+                </button>
+              )}
               {district && (
                 <button type="button" className="btn btn-outline btn-sm" onClick={useTalukCentre} disabled={busy}>
                   <FaMapMarkerAlt /> Around {draft.taluk || district.name}
@@ -211,7 +218,13 @@ export default function FilterPanel({ filters, onApply, onClose }) {
           )}
         </Section>
 
-        <Section title="Price" kn="ಬೆಲೆ (₹)">
+        <Section title="Budget" kn="ಬಜೆಟ್ (₹)">
+          <BudgetChips
+            listingType={draft.listingType} minPrice={draft.minPrice} maxPrice={draft.maxPrice}
+            // a buying budget: leave rentals out unless the visitor chose what they're looking for
+            onPick={(max) => setDraft((d) => ({ ...d, minPrice: '', maxPrice: max, listingType: d.listingType || (max ? 'sale' : '') }))}
+          />
+          {on('budgetChips') && <p className="help">Or type your own range:</p>}
           <div className="input-row">
             <input className="input" type="number" min="0" inputMode="numeric" placeholder="Min ₹" value={draft.minPrice} onChange={(e) => set('minPrice', e.target.value)} />
             <span className="muted">to</span>
@@ -220,17 +233,6 @@ export default function FilterPanel({ filters, onApply, onClose }) {
           {(draft.minPrice || draft.maxPrice) && (
             <p className="help">{draft.minPrice ? formatPrice(draft.minPrice) : 'Any'} – {draft.maxPrice ? formatPrice(draft.maxPrice) : 'Any'}</p>
           )}
-          <div className="chips chips-sm">
-            {[
-              ['Under ₹20 L', '', '2000000'], ['₹20–50 L', '2000000', '5000000'], ['₹50 L–1 Cr', '5000000', '10000000'],
-              ['₹1 Cr+', '10000000', ''], ['Rent < ₹15K', '', '15000'],
-            ].map(([label, min, max]) => (
-              <button type="button" key={label} className={`chip ${draft.minPrice === min && draft.maxPrice === max ? 'on' : ''}`}
-                onClick={() => setDraft((d) => ({ ...d, minPrice: min, maxPrice: max }))}>
-                {label}
-              </button>
-            ))}
-          </div>
         </Section>
 
         <Section title="Property type (BHK)" kn="ಮನೆ ಪ್ರಕಾರ">
@@ -238,6 +240,16 @@ export default function FilterPanel({ filters, onApply, onClose }) {
             {BHK_TYPES.map((b) => (
               <button type="button" key={b.value} className={`chip ${has('bhk', b.value) ? 'on' : ''}`} onClick={() => toggle('bhk', b.value)}>
                 {b.label}
+              </button>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="Duplex / triplex" kn="ಅಂತಸ್ತು">
+          <div className="chips">
+            {LEVELS.filter((l) => l.value !== 'single').map((l) => (
+              <button type="button" key={l.value} className={`chip ${has('levels', l.value) ? 'on' : ''}`} onClick={() => toggle('levels', l.value)}>
+                {l.en} <small className="kn">{l.kn}</small>
               </button>
             ))}
           </div>

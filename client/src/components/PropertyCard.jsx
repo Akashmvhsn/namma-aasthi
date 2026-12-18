@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaHeart, FaRegHeart, FaCamera, FaVideo, FaMapMarkerAlt } from 'react-icons/fa';
+import { useFeatures } from '../context/FeaturesContext.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useRequireLogin } from '../hooks/useRequireLogin.js';
 import { errMsg, mediaUrl } from '../api/client.js';
@@ -38,6 +39,7 @@ const toneFromId = (id = '') => [...String(id).slice(-6)].reduce((n, ch) => n + 
 export default function PropertyCard({ property: p, tone }) {
   useLang(); // re-render the Kannada/English labels when the language changes
   const { isFavorite, toggleFavorite } = useAuth();
+  const { on } = useFeatures();
   const requireLogin = useRequireLogin();
   const fav = isFavorite(p._id);
   const cover = p.images?.[0]?.url;
@@ -61,17 +63,19 @@ export default function PropertyCard({ property: p, tone }) {
         {cover ? <img src={mediaUrl(cover)} alt={p.title} loading="lazy" /> : <PlaceholderArt category={p.category} />}
         <ListingBadge type={p.listingType} />
         {p.status === 'sold' && <span className="pcard-sold">SOLD<span className="kn kn-sep">ಮಾರಾಟವಾಗಿದೆ</span></span>}
-        <button
-          type="button"
-          className={`fav-btn ${fav ? 'on' : ''}`}
-          onClick={onFav}
-          aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
-        >
-          {fav ? <FaHeart /> : <FaRegHeart />}
-        </button>
+        {on('favourites') && (
+          <button
+            type="button"
+            className={`fav-btn ${fav ? 'on' : ''}`}
+            onClick={onFav}
+            aria-label={fav ? 'Remove from favourites' : 'Save to favourites'}
+          >
+            {fav ? <FaHeart /> : <FaRegHeart />}
+          </button>
+        )}
         <div className="pcard-media-meta">
           {p.images?.length > 1 && <span><FaCamera /> {p.images.length}</span>}
-          {p.video?.url && <span><FaVideo /> Video</span>}
+          {p.video?.url && on('videos') && <span><FaVideo /> Video</span>}
         </div>
       </div>
       <div className="pcard-body">

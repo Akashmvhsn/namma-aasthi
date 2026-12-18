@@ -8,6 +8,7 @@ import {
 import api from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLang } from '../context/LangContext.jsx';
+import { useCanPost, useFeatures } from '../context/FeaturesContext.jsx';
 import { useLocations } from '../hooks/useLocations.js';
 import { getCurrentPosition } from '../utils/geo.js';
 import { areaLabel, areaQuery } from '../utils/areas.js';
@@ -55,6 +56,12 @@ export default function Home() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { isEn, bi, tr } = useLang();
+  const { on } = useFeatures();
+  const canPost = useCanPost();
+  const perks = [on('favourites') && 'save favourites', on('chat') && 'chat with owners', canPost && 'post your property'].filter(Boolean);
+  const guestPitch = perks.length
+    ? `Login to ${perks.length > 1 ? `${perks.slice(0, -1).join(', ')} and ${perks.at(-1)}` : perks[0]}.`
+    : 'Login to manage your account and ads.';
   const { districts, hotCities, hotAreas } = useLocations();
   const [tab, setTab] = useState('sale');
   const [district, setDistrict] = useState('');
@@ -127,9 +134,11 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="hero-slider-wrap">
-          <HeroSlider />
-        </div>
+        {on('heroSlider') && (
+          <div className="hero-slider-wrap">
+            <HeroSlider />
+          </div>
+        )}
 
         <div className="hero-search">
           <form className="search-card" onSubmit={search}>
@@ -139,9 +148,11 @@ export default function Home() {
                   {t.buyLabel} <small className="kn">{t.buyKn}</small>
                 </button>
               ))}
-              <Link to="/post" className="search-post">
-                Post Property <span className="free-tag">FREE</span>
-              </Link>
+              {canPost && (
+                <Link to="/post" className="search-post">
+                  Post Property <span className="free-tag">FREE</span>
+                </Link>
+              )}
             </div>
             <div className="search-row">
               <label className="search-area">
@@ -192,7 +203,7 @@ export default function Home() {
             <CardRow items={latest} />
           ) : (
             <EmptyState title="No properties yet — be the first to post!" kn="ಮೊದಲ ಜಾಹೀರಾತು ನಿಮ್ಮದಾಗಲಿ!">
-              <Link to="/post" className="btn btn-primary">Post property</Link>
+              {canPost && <Link to="/post" className="btn btn-primary">Post property</Link>}
             </EmptyState>
           )}
         </div>
@@ -210,8 +221,8 @@ export default function Home() {
                 </div>
                 <div className="side-links">
                   <Link to="/my-ads"><FaListUl /> My ads</Link>
-                  <Link to="/favorites"><FaHeart /> Favourites {favCount > 0 && <em>{favCount}</em>}</Link>
-                  <Link to="/chat"><FaComments /> Messages</Link>
+                  {on('favourites') && <Link to="/favorites"><FaHeart /> Favourites {favCount > 0 && <em>{favCount}</em>}</Link>}
+                  {on('chat') && <Link to="/chat"><FaComments /> Messages</Link>}
                 </div>
               </>
             ) : (
@@ -223,22 +234,24 @@ export default function Home() {
                     <span className="muted small">{bi('Welcome', 'ಸುಸ್ವಾಗತ')}</span>
                   </div>
                 </div>
-                <p className="small muted">Login to save favourites, chat with owners and post your property.</p>
-                <Link to="/login" className="btn btn-primary btn-block">Login / Register</Link>
+                <p className="small muted">{guestPitch}</p>
+                <Link to="/login" className="btn btn-primary btn-block">{on('registration') ? 'Login / Register' : 'Login'}</Link>
               </>
             )}
           </div>
 
-          <div className="side-card side-promo">
-            <KarnatakaFlag width={34} />
-            <h3>Sell or rent faster at the right price!</h3>
-            <p className="kn">ನಿಮ್ಮ ಆಸ್ತಿಯನ್ನು ಉಚಿತವಾಗಿ ಸೇರಿಸಿ</p>
-            <Link to="/post" className="btn btn-yellow btn-block">Post property, it’s FREE</Link>
-          </div>
+          {canPost && (
+            <div className="side-card side-promo">
+              <KarnatakaFlag width={34} />
+              <h3>Sell or rent faster at the right price!</h3>
+              <p className="kn">ನಿಮ್ಮ ಆಸ್ತಿಯನ್ನು ಉಚಿತವಾಗಿ ಸೇರಿಸಿ</p>
+              <Link to="/post" className="btn btn-primary btn-block">Post property, it’s FREE</Link>
+            </div>
+          )}
         </aside>
       </section>
 
-      {hotCities.length > 0 && (
+      {hotCities.length > 0 && on('hotAreas') && (
         <section className="container section">
           <div className="section-head">
             <div>
@@ -286,7 +299,7 @@ export default function Home() {
             </div>
           </div>
           <div className="farmer-actions">
-            <Link to="/post?category=agricultural" className="btn btn-yellow btn-lg"><span>Post farm land<span className="kn kn-sep">ಭೂಮಿ ಸೇರಿಸಿ</span></span></Link>
+            {canPost && <Link to="/post?category=agricultural" className="btn btn-yellow btn-lg"><span>Post farm land<span className="kn kn-sep">ಭೂಮಿ ಸೇರಿಸಿ</span></span></Link>}
             <Link to="/properties?category=agricultural" className="btn btn-light">Browse farm land <FaArrowRight /></Link>
           </div>
         </div>
@@ -297,17 +310,19 @@ export default function Home() {
         )}
       </section>
 
-      <section className="quote-strip-wrap">
-        <div className="container"><QuoteBanner variant="strip" /></div>
-      </section>
+      {on('quotes') && (
+        <section className="quote-strip-wrap">
+          <div className="container"><QuoteBanner variant="strip" /></div>
+        </section>
+      )}
 
       <section className="container section">
         <div className="steps">
           {[
-            { icon: FaBullhorn, kn: 'ಉಚಿತವಾಗಿ ಜಾಹೀರಾತು ನೀಡಿ', en: 'Post free', text: 'Add up to 10 photos and 1 video of your property in minutes.' },
-            { icon: FaComments, kn: 'ನೇರವಾಗಿ ಮಾತನಾಡಿ', en: 'Chat directly', text: 'Buyers and sellers talk to each other in real time.' },
+            canPost && { icon: FaBullhorn, kn: 'ಉಚಿತವಾಗಿ ಜಾಹೀರಾತು ನೀಡಿ', en: 'Post free', text: `Add up to 10 photos${on('videos') ? ' and 1 video' : ''} of your property in minutes.` },
+            on('chat') && { icon: FaComments, kn: 'ನೇರವಾಗಿ ಮಾತನಾಡಿ', en: 'Chat directly', text: 'Buyers and sellers talk to each other in real time.' },
             { icon: FaHandshake, kn: 'ವ್ಯವಹಾರ ಮುಗಿಸಿ', en: 'Close the deal', text: 'Verify Khata, RTC & EC documents, visit the property and finalise.' },
-          ].map(({ icon: Icon, kn, en, text }, i) => (
+          ].filter(Boolean).map(({ icon: Icon, kn, en, text }, i) => (
             <div className="step" key={en}>
               <span className="step-num">{isEn ? i + 1 : ['೧', '೨', '೩'][i]}</span>
               <Icon className="step-icon" />

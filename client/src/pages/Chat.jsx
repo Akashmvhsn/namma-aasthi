@@ -6,9 +6,11 @@ import api, { errMsg, mediaUrl } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import { useLang } from '../context/LangContext.jsx';
-import { Avatar, EmptyState, Loader } from '../components/Common.jsx';
+import { Avatar, EmptyState, FeatureOff, Loader } from '../components/Common.jsx';
 import KarnatakaFlag from '../components/KarnatakaFlag.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
+import { useFeatures } from '../context/FeaturesContext.jsx';
+import PaymentNotice from '../components/PaymentNotice.jsx';
 import { PlaceholderArt } from '../components/PropertyCard.jsx';
 import { formatDay, formatPrice, formatTime, priceSuffix, timeAgo } from '../utils/format.js';
 
@@ -27,6 +29,7 @@ const SELLER_QUICK = [
 ];
 
 export default function Chat() {
+  const { on } = useFeatures();
   const { conversationId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -234,6 +237,8 @@ export default function Chat() {
   const quick = (active?.role === 'seller' ? SELLER_QUICK : BUYER_QUICK).map(([kn, en]) => (isEn ? en : `${kn} (${en})`));
   const prop = active?.property;
 
+  if (!on('chat')) return <FeatureOff title="Chat is turned off for now" kn="ಚಾಟ್ ಸದ್ಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ" />;
+
   return (
     <div className={`container chat ${conversationId ? 'chat--open' : ''}`}>
       <aside className="chat-list">
@@ -323,6 +328,7 @@ export default function Chat() {
             </header>
 
             <div className="chat-messages" ref={listRef}>
+              <PaymentNotice variant="chat" />
               {hasMore && (
                 <button type="button" className="btn btn-ghost btn-sm load-older" onClick={loadOlder}>Load earlier messages</button>
               )}

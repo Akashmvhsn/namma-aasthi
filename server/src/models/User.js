@@ -2,6 +2,12 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { ACCOUNT_TYPES } from '../data/constants.js';
 
+// A forgot-password code, stored hashed (see services/passwordReset.js)
+const resetSchema = new mongoose.Schema(
+  { codeHash: String, expires: Date, attempts: { type: Number, default: 0 }, via: { type: String, enum: ['email', 'admin'] }, sentAt: Date },
+  { _id: false }
+);
+
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 60 },
@@ -20,6 +26,11 @@ const userSchema = new mongoose.Schema(
     role: { type: String, enum: ['user', 'admin'], default: 'user', index: true },
     blocked: { type: Boolean, default: false },
     blockedReason: { type: String, maxlength: 300 },
+    // Set when the password is reset. Logins from before then stop working, which signs out other devices.
+    passwordChangedAt: { type: Date },
+    reset: { type: resetSchema, select: false },
+    // The user asked for a password reset the site couldn't email, so an admin should call them
+    resetRequestedAt: { type: Date },
   },
   { timestamps: true }
 );
@@ -40,6 +51,7 @@ export const sellerType = (user) => (user?.role === 'admin' ? 'admin' : user?.ac
 userSchema.set('toJSON', {
   transform(_doc, ret) {
     delete ret.password;
+    delete ret.reset;
     delete ret.__v;
     return ret;
   },
