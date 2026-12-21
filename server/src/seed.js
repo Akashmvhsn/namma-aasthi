@@ -26,7 +26,7 @@ function makeListing(owner) {
   const hot = Math.random() < 0.5 ? pick(HOT_AREAS) : null;
   const d = DISTRICTS.find((x) => x.name === hot?.district) || pick(DISTRICTS);
   const taluk = hot?.taluk || pick(d.taluks);
-  const category = pick(['apartment', 'apartment', 'house', 'house', 'villa', 'plot', 'plot', 'agricultural', 'agricultural', 'agricultural']);
+  const category = pick(['apartment', 'apartment', 'house', 'house', 'commercial', 'plot', 'plot', 'agricultural', 'agricultural', 'agricultural']);
   const listingType = ['agricultural', 'plot'].includes(category) ? pick(['sale', 'sale', 'lease']) : pick(['sale', 'rent', 'lease']);
   const base = {
     owner,
@@ -72,6 +72,23 @@ function makeListing(owner) {
       facing: pick(['east', 'north', 'west', 'south']),
     };
   }
+  if (category === 'commercial') {
+    const sqft = between(200, 3000);
+    const kind = pick(['Shop', 'Office space', 'Showroom', 'Warehouse']);
+    return {
+      ...base,
+      title: `${sqft} sq.ft ${kind.toLowerCase()} for ${listingType} in ${base.location.locality}`,
+      description: `${kind} on a busy road in ${base.location.locality}, ${taluk}, with good footfall and parking. Sample listing for testing.`,
+      price: { sale: sqft * between(5000, 14000), rent: sqft * between(25, 90), lease: between(5, 40) * 100000 }[listingType],
+      area: { value: sqft, unit: 'sqft' },
+      ageYears: pick([0, 2, 5, 10, 15]),
+      constructionStatus: 'ready',
+      furnishing: pick(['unfurnished', 'semi', 'full']),
+      floor: pick(['Ground', '1 of 3', '2 of 4']),
+      parking: Math.random() > 0.4,
+      amenities: ['lift', 'power_backup', 'security', 'cctv'].filter(() => Math.random() > 0.4),
+    };
+  }
   const bhk = pick(['1rk', '1bhk', '2bhk', '2bhk', '3bhk', '4bhk', '5bhk+']);
   const sqft = bhk ? { '1rk': 350, '1bhk': 600, '2bhk': 1050, '3bhk': 1500, '4bhk': 2200, '5bhk+': 3200 }[bhk] + between(-80, 200) : between(300, 2500);
   const priceFor = { sale: sqft * between(3500, 9500), rent: between(6, 60) * 1000, lease: between(5, 30) * 100000 }[listingType];
@@ -79,7 +96,7 @@ function makeListing(owner) {
   return {
     ...base,
     bhk,
-    title: `${label} ${{ apartment: 'apartment', house: 'independent house', villa: 'villa' }[category]} for ${listingType} in ${base.location.locality}`.trim(),
+    title: `${label} ${category === 'house' ? pick(['independent house', 'villa']) : category} for ${listingType} in ${base.location.locality}`.trim(),
     description: `Spacious and well ventilated property in ${base.location.locality}, ${taluk}. Close to schools, hospitals and bus stand. Cauvery/borewell water, 24x7 security. Sample listing for testing.`,
     price: priceFor,
     deposit: listingType === 'rent' ? priceFor * 6 : undefined,

@@ -44,6 +44,8 @@ export const FEATURE_GROUPS = [
     title: 'Home & search',
     kn: 'ಮುಖಪುಟ ಮತ್ತು ಹುಡುಕಾಟ',
     items: [
+      { key: 'pincodeSearch', en: 'Search by pincode', kn: 'ಪಿನ್ ಕೋಡ್ ಹುಡುಕಾಟ', api: true,
+        help: 'Finding ads by pincode: the home search box, Filters and the top search bar. Off: people search by district, city and hot area, and the home search box asks for the district first, then shows its hot areas. Ads still have a pincode.' },
       { key: 'heroSlider', en: 'Photo slider on the home page', kn: 'ಫೋಟೋ ಸ್ಲೈಡರ್', help: 'The sliding property photos at the top of the home page.' },
       { key: 'hotAreas', en: 'Hot areas', kn: 'ಜನಪ್ರಿಯ ಪ್ರದೇಶಗಳು', help: 'Popular areas on the home page, in Filters and when posting an ad.' },
       { key: 'budgetChips', en: 'Budget capsules', kn: 'ಬಜೆಟ್', help: '“Under ₹10 Lakh” style buttons in search and Filters. Typing a min / max price still works.' },
@@ -55,3 +57,10 @@ export const FEATURE_GROUPS = [
 
 export const FEATURE_LIST = FEATURE_GROUPS.flatMap((g) => g.items);
 export const FEATURE_KEYS = FEATURE_LIST.map((f) => f.key);
+
+/** The logos an admin can choose from (Admin → Features). The server keeps the same keys (server/src/services/logo.js). */
+export const LOGOS = [
+  { key: 'emblem', en: 'Flag with Gandaberunda', kn: 'ಗಂಡಭೇರುಂಡ ಧ್ವಜ' },
+  { key: 'flag', en: 'Karnataka flag', kn: 'ಕನ್ನಡ ಧ್ವಜ' },
+  { key: 'map', en: 'Karnataka map', kn: 'ಕರ್ನಾಟಕ ನಕ್ಷೆ' },
+];

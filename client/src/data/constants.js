@@ -1,5 +1,5 @@
 import {
-  FaBuilding, FaHome, FaHouseUser, FaVectorSquare, FaTractor, FaWarehouse, FaStore, FaBed,
+  FaBuilding, FaHome, FaVectorSquare, FaTractor, FaWarehouse, FaStore, FaBed,
 } from 'react-icons/fa';
 
 export const LISTING_TYPES = [
@@ -11,17 +11,20 @@ export const LISTING_TYPES = [
 // Categories people can post and search
 export const CATEGORIES = [
   { value: 'apartment', en: 'Apartment / Flat', kn: 'ಫ್ಲಾಟ್', icon: FaBuilding },
-  { value: 'house', en: 'Independent House', kn: 'ಸ್ವತಂತ್ರ ಮನೆ', icon: FaHome },
-  { value: 'villa', en: 'Villa', kn: 'ವಿಲ್ಲಾ', icon: FaHouseUser },
+  { value: 'house', en: 'Independent House / Villa', kn: 'ಮನೆ / ವಿಲ್ಲಾ', icon: FaHome },
+  { value: 'commercial', en: 'Commercial Space', kn: 'ವಾಣಿಜ್ಯ ಸ್ಥಳ', icon: FaStore },
   { value: 'plot', en: 'Site / Plot', kn: 'ನಿವೇಶನ', icon: FaVectorSquare },
   { value: 'agricultural', en: 'Agricultural Land', kn: 'ಕೃಷಿ ಭೂಮಿ', icon: FaTractor },
 ];
 // No longer offered; kept only so older listings still show a label
 const RETIRED_CATEGORIES = [
+  { value: 'villa', en: 'Independent House / Villa', kn: 'ಮನೆ / ವಿಲ್ಲಾ', icon: FaHome }, // now part of 'house'
   { value: 'farmhouse', en: 'Farm House', kn: 'ತೋಟದ ಮನೆ', icon: FaWarehouse },
-  { value: 'commercial', en: 'Commercial / Shop', kn: 'ವಾಣಿಜ್ಯ', icon: FaStore },
   { value: 'pg', en: 'PG / Hostel', kn: 'ಪಿಜಿ / ವಸತಿ', icon: FaBed },
 ];
+
+/** Villas used to be a category of their own; older ads and links may still say 'villa'. */
+export const canonicalCategory = (value) => (value === 'villa' ? 'house' : value);
 
 export const BHK_REQUIRED = ['apartment', 'house', 'villa'];
 export const BHK_ALLOWED = ['apartment', 'house', 'villa', 'farmhouse'];
@@ -37,7 +40,7 @@ export const BHK_TYPES = [
   { value: '5bhk+', label: '5+ BHK' },
 ];
 
-// How many floors a home has. Asked for flats, houses and villas (optional).
+// How many floors a home has. Asked for flats and houses / villas (optional).
 export const LEVELS = [
   { value: 'single', en: 'Single floor', kn: 'ಒಂದೇ ಅಂತಸ್ತು' },
   { value: 'duplex', en: 'Duplex', kn: 'ಡ್ಯೂಪ್ಲೆಕ್ಸ್' },

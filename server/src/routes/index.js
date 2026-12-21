@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { protect, optionalAuth, requireAdmin } from '../middleware/auth.js';
+import { protect, optionalAuth, requireAdmin, requirePermission as may } from '../middleware/auth.js';
 import { propertyUpload } from '../middleware/upload.js';
 import * as auth from '../controllers/authController.js';
 import * as props from '../controllers/propertyController.js';
@@ -75,16 +75,18 @@ router.post('/chat/conversations/:id/read', protect, chat.readConversation);
 router.post('/admin/login', authLimiter, auth.adminLogin);
 const adminOnly = Router();
 adminOnly.use(protect, requireAdmin);
-adminOnly.get('/stats', admin.stats);
-adminOnly.get('/properties', admin.listProperties);
-adminOnly.patch('/properties/:id', admin.moderateProperty);
-adminOnly.delete('/properties/:id', admin.deleteProperty);
-adminOnly.get('/users', admin.listUsers);
-adminOnly.patch('/users/:id', admin.updateUser);
-adminOnly.post('/users/:id/reset-code', admin.resetCode);
-adminOnly.delete('/users/:id', admin.deleteUser);
-adminOnly.get('/features', admin.featureSettings);
-adminOnly.patch('/features', admin.changeFeatures);
+// may(…): the access the super admin gave this admin (the super admin has all of it)
+adminOnly.get('/stats', may('overview'), admin.stats);
+adminOnly.get('/properties', may('listings.view'), admin.listProperties);
+adminOnly.patch('/properties/:id', may('listings.hide'), admin.moderateProperty);
+adminOnly.delete('/properties/:id', may('listings.delete'), admin.deleteProperty);
+adminOnly.get('/users', may('users.view'), admin.listUsers);
+adminOnly.patch('/users/:id', may('users.block'), admin.updateUser);
+adminOnly.post('/users/:id/reset-code', may('users.reset'), admin.resetCode);
+adminOnly.delete('/users/:id', may('users.delete'), admin.deleteUser);
+adminOnly.get('/features', may('features'), admin.featureSettings);
+adminOnly.patch('/features', may('features'), admin.changeFeatures);
+adminOnly.patch('/logo', may('logo'), admin.changeLogo);
 router.use('/admin', adminOnly);
 
 export default router;

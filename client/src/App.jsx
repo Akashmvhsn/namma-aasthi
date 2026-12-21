@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense } from 'react';
 import { Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import Navbar, { MobileNav } from './components/Navbar.jsx';
 import Footer from './components/Footer.jsx';
 import { Loader, ProtectedRoute } from './components/Common.jsx';
 import PhoneRequiredModal from './components/PhoneRequiredModal.jsx';
+import { usePageScroll } from './hooks/usePageScroll.js';
 import Home from './pages/Home.jsx';
 import Properties from './pages/Properties.jsx';
 import PropertyDetail from './pages/PropertyDetail.jsx';
@@ -20,10 +21,7 @@ const AdminRoute = lazy(() => import('./pages/Admin.jsx').then((m) => ({ default
 function Layout() {
   const { pathname } = useLocation();
   const isChat = pathname.startsWith('/chat');
-
-  useEffect(() => {
-    if (!pathname.startsWith('/properties')) window.scrollTo(0, 0);
-  }, [pathname]);
+  usePageScroll();
 
   return (
     <div className={`app ${isChat ? 'app--chat' : ''}`}>

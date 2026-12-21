@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { ApiError, asyncHandler } from '../utils/http.js';
+import { can } from '../utils/permissions.js';
 
 const secret = () => {
   if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not set (server/.env locally, or the host environment settings)');
@@ -44,6 +45,12 @@ export const protect = asyncHandler(async (req, _res, next) => {
 /** Must run after `protect`. Only accounts whose role in the database is "admin" pass. */
 export const requireAdmin = (req, _res, next) => {
   if (req.user?.role !== 'admin') return next(new ApiError(403, 'Admin access only · ನಿರ್ವಾಹಕರಿಗೆ ಮಾತ್ರ'));
+  next();
+};
+
+/** Must run after `requireAdmin`. The super admin has given this admin the access (utils/permissions.js). */
+export const requirePermission = (permission) => (req, _res, next) => {
+  if (!can(req.user, permission)) return next(new ApiError(403, 'You don’t have access to this. Ask the super admin.', undefined, 'NO_ACCESS'));
   next();
 };
 

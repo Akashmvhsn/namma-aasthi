@@ -32,7 +32,7 @@ export function acreGunta(areaSqft) {
   return [acres && `${acres} Acre`, guntas && `${guntas} Gunta`].filter(Boolean).join(' ') || '< 1 Gunta';
 }
 
-/** Sale price per the unit the owner used (₹2.5 Lakh / acre, ₹4,500 / sq.ft). Not for homes: a flat, house or villa has only a total price. */
+/** Sale price per the unit the owner used (₹2.5 Lakh / acre, ₹4,500 / sq.ft). Not for homes: a flat or house / villa has only a total price. */
 export function pricePerUnit(p) {
   if (!p?.price || p.listingType !== 'sale' || BHK_REQUIRED.includes(p.category)) return '';
   const unit = AREA_UNIT_MAP[p.area?.unit];

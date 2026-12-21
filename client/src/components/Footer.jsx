@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom';
-import KarnatakaFlag from './KarnatakaFlag.jsx';
+import { LogoMark } from './SiteLogo.jsx';
 import PaymentNotice from './PaymentNotice.jsx';
 import { useCanPost, useFeatures } from '../context/FeaturesContext.jsx';
 import { useLang } from '../context/LangContext.jsx';
 
 export default function Footer() {
   const { bi, tr } = useLang();
-  const { on } = useFeatures();
+  const { on, logo } = useFeatures();
   const canPost = useCanPost();
   return (
     <footer className="footer">
@@ -14,7 +14,7 @@ export default function Footer() {
       <div className="container footer-grid">
         <div className="footer-brand">
           <div className="footer-logo">
-            <KarnatakaFlag width={44} />
+            <LogoMark logo={logo} width={44} />
             <div>
               <strong className="kn kn-keep">ನಮ್ಮ ಆಸ್ತಿ</strong>
               <span>Namma Aasthi</span>

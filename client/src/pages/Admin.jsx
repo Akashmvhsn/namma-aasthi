@@ -3,14 +3,17 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   FaChartBar, FaListUl, FaUsers, FaSignOutAlt, FaExternalLinkAlt, FaSearch, FaEyeSlash, FaEye, FaTrash,
-  FaUserShield, FaUserSlash, FaUserCheck, FaLock, FaEnvelope, FaArrowUp, FaShieldAlt, FaKey, FaToggleOn,
+  FaUserShield, FaUserSlash, FaUserCheck, FaLock, FaEnvelope, FaArrowUp, FaShieldAlt, FaKey, FaToggleOn, FaUserCog, FaCrown, FaSlidersH,
 } from 'react-icons/fa';
 import api, { errMsg, mediaUrl } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useFeatures } from '../context/FeaturesContext.jsx';
 import { FEATURE_GROUPS, FEATURE_LIST } from '../data/features.js';
 import { useLocations } from '../hooks/useLocations.js';
-import KarnatakaFlag, { FlagStripe } from '../components/KarnatakaFlag.jsx';
+import { FlagStripe } from '../components/KarnatakaFlag.jsx';
+import { LogoMark } from '../components/SiteLogo.jsx';
+import LogoPicker from '../components/LogoPicker.jsx';
+import Admins, { AccessModal } from '../components/AdminAccess.jsx';
 import { Avatar, EmptyState, Loader, Modal, Pagination } from '../components/Common.jsx';
 import { PlaceholderArt, ListingBadge } from '../components/PropertyCard.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
@@ -51,6 +54,7 @@ function AccessDenied() {
 
 export function AdminLogin() {
   const { user, adminLogin } = useAuth();
+  const { logo } = useFeatures();
   const navigate = useNavigate();
   const [form, setForm] = useState({ identifier: '', password: '' });
   const [busy, setBusy] = useState(false);
@@ -76,7 +80,7 @@ export function AdminLogin() {
       <FlagStripe />
       <form className="admin-login-card" onSubmit={submit}>
         <div className="admin-login-brand">
-          <KarnatakaFlag width={46} />
+          <LogoMark logo={logo} width={46} />
           <div>
             <strong className="kn">ನಮ್ಮ ಆಸ್ತಿ</strong>
             <span>Admin panel · <span className="kn">ನಿರ್ವಾಹಕ ಫಲಕ</span></span>
@@ -108,18 +112,69 @@ export function AdminLogin() {
 
 /* ------------------------------------------------------------------ panel */
 
+// needs: any of these permissions opens the tab (data/adminAccess.js)
 const TABS = [
-  { id: 'overview', en: 'Overview', kn: 'ಅವಲೋಕನ', icon: FaChartBar },
-  { id: 'listings', en: 'Listings', kn: 'ಜಾಹೀರಾತುಗಳು', icon: FaListUl },
-  { id: 'users', en: 'Users', kn: 'ಬಳಕೆದಾರರು', icon: FaUsers },
-  { id: 'features', en: 'Features', kn: 'ಸೌಲಭ್ಯಗಳು', icon: FaToggleOn },
+  { id: 'overview', en: 'Overview', kn: 'ಅವಲೋಕನ', icon: FaChartBar, needs: ['overview'] },
+  { id: 'listings', en: 'Listings', kn: 'ಜಾಹೀರಾತುಗಳು', icon: FaListUl, needs: ['listings.view'] },
+  { id: 'users', en: 'Users', kn: 'ಬಳಕೆದಾರರು', icon: FaUsers, needs: ['users.view'] },
+  { id: 'admins', en: 'Admins', kn: 'ನಿರ್ವಾಹಕರು', icon: FaUserCog, superOnly: true },
+  { id: 'features', en: 'Features', kn: 'ಸೌಲಭ್ಯಗಳು', icon: FaToggleOn, needs: ['features', 'logo'] },
 ];
 
+/** Making a password reset code for someone, and the window that shows it once. */
+function useResetCode() {
+  const [given, setGiven] = useState(null); // { user, code, hours }
+
+  /** onDone(expires) runs after the code is made */
+  const giveResetCode = async (u, onDone) => {
+    const adminNote = u.role === 'admin' ? '\n\nThis is an ADMIN account: the code lets whoever has it into the admin panel.' : '';
+    if (!window.confirm(`Password reset code for ${u.name}\n\nFirst call them on ${u.phone ? `+91 ${u.phone}` : 'their registered number'} and check it's really them.${adminNote}\n\nMake the code now?`)) return;
+    try {
+      const { data: r } = await api.post(`/admin/users/${u._id}/reset-code`);
+      onDone?.(r.expires);
+      setGiven({ user: u, code: r.code, hours: r.hours });
+    } catch (err) {
+      toast.error(errMsg(err));
+    }
+  };
+
+  const codeModal = (
+    <Modal open={Boolean(given)} onClose={() => setGiven(null)} title="Password reset code">
+      {given && (
+        <>
+          <p>Read this code to <b>{given.user.name}</b> on the call to <b>{given.user.phone ? `+91 ${given.user.phone}` : given.user.email}</b>:</p>
+          <p className="reset-code">{given.code}</p>
+          <p className="muted">
+            It works once, for {given.hours} hours. They open Login → Forgot password → “I already have a code”, then enter their
+            mobile number, this code and a new password. This window is the only place the code is shown.
+          </p>
+          <div className="modal-actions">
+            <button type="button" className="btn btn-primary" onClick={() => setGiven(null)}>Done</button>
+          </div>
+        </>
+      )}
+    </Modal>
+  );
+  return { giveResetCode, codeModal };
+}
+
 export default function AdminPanel() {
-  const { user, logout } = useAuth();
+  const { user, logout, can, isSuperAdmin, refreshUser } = useAuth();
+  const { logo } = useFeatures();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'overview';
+  const { giveResetCode, codeModal } = useResetCode();
+  const tabs = TABS.filter((t) => (t.superOnly ? isSuperAdmin : t.needs.some(can)));
+  const canOpen = (id) => tabs.some((t) => t.id === id);
+  const tab = canOpen(params.get('tab')) ? params.get('tab') : tabs[0]?.id;
+
+  // Pick up access the super admin changed while this page was open
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === 'visible' && refreshUser();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refreshUser]);
+  useEffect(() => { refreshUser(); }, [tab, refreshUser]);
 
   return (
     <div className="admin">
@@ -127,7 +182,7 @@ export default function AdminPanel() {
         <FlagStripe />
         <div className="admin-top-inner">
           <Link to="/admin" className="admin-brand">
-            <KarnatakaFlag width={34} />
+            <LogoMark logo={logo} width={34} />
             <span>
               <strong className="kn">ನಮ್ಮ ಆಸ್ತಿ</strong>
               <small>Admin · <span className="kn">ನಿರ್ವಾಹಕ ಫಲಕ</span></small>
@@ -135,7 +190,7 @@ export default function AdminPanel() {
           </Link>
           <div className="admin-top-actions">
             <Link to="/" className="btn btn-sm admin-top-link" target="_blank" rel="noreferrer"><FaExternalLinkAlt /> <span>View site</span></Link>
-            <span className="admin-me"><Avatar user={user} size={30} /> <span>{user.name}</span></span>
+            <span className="admin-me"><Avatar user={user} size={30} /> <span>{user.name}</span>{isSuperAdmin && <FaCrown className="admin-me-crown" title="Super admin" aria-label="Super admin" />}</span>
             <button type="button" className="btn btn-sm admin-top-link" onClick={() => { logout(); navigate('/admin/login'); }}>
               <FaSignOutAlt /> <span>Logout</span>
             </button>
@@ -144,20 +199,23 @@ export default function AdminPanel() {
       </header>
 
       <div className="admin-body">
-        <nav className="admin-nav" aria-label="Admin sections">
-          {TABS.map(({ id, en, kn, icon: Icon }) => (
+        <nav className={`admin-nav ${tabs.length > 4 ? 'admin-nav--five' : ''}`} aria-label="Admin sections">
+          {tabs.map(({ id, en, kn, icon: Icon }) => (
             <button key={id} type="button" className={tab === id ? 'on' : ''} onClick={() => setParams({ tab: id })} aria-current={tab === id ? 'page' : undefined}>
               <Icon /> <span>{en} <small className="kn">{kn}</small></span>
             </button>
           ))}
         </nav>
         <main className="admin-main">
-          {tab === 'overview' && <Overview onOpen={(t, extra = {}) => setParams({ tab: t, ...extra })} />}
+          {!tab && <EmptyState icon="🔒" title="Nothing to show yet" kn="ಇನ್ನೂ ಪ್ರವೇಶ ನೀಡಿಲ್ಲ"><p className="muted">Ask the super admin to give you access.</p></EmptyState>}
+          {tab === 'overview' && <Overview canOpen={canOpen} onOpen={(t, extra = {}) => setParams({ tab: t, ...extra })} />}
           {tab === 'listings' && <Listings />}
-          {tab === 'users' && <Users me={user} />}
+          {tab === 'users' && <Users me={user} giveResetCode={giveResetCode} />}
+          {tab === 'admins' && <Admins me={user} onAdd={() => setParams({ tab: 'users' })} onResetCode={giveResetCode} />}
           {tab === 'features' && <Features />}
         </main>
       </div>
+      {codeModal}
     </div>
   );
 }
@@ -220,9 +278,10 @@ function RankedBars({ title, kn, rows, labelFor, total }) {
   );
 }
 
-function Overview({ onOpen }) {
+function Overview({ onOpen, canOpen }) {
   const { getDistrict } = useLocations();
   const { features, on } = useFeatures();
+  const { can } = useAuth();
   const hidden = FEATURE_LIST.filter((f) => features[f.key] === false);
   const [s, setS] = useState(null);
 
@@ -232,6 +291,7 @@ function Overview({ onOpen }) {
 
   if (!s) return <Loader />;
   const activeTotal = s.byCategory.reduce((n, r) => n + r.count, 0);
+  const open = (tab, extra) => (canOpen(tab) ? () => onOpen(tab, extra) : undefined); // tiles without access are plain numbers
 
   return (
     <div className="admin-section">
@@ -241,10 +301,10 @@ function Overview({ onOpen }) {
       </div>
 
       <div className="kpi-row">
-        <StatTile label="Users" kn="ಬಳಕೆದಾರರು" value={s.users.total} delta={s.users.newThisWeek} deltaLabel="this week" onClick={() => onOpen('users')} />
-        <StatTile label="Active listings" kn="ಸಕ್ರಿಯ" value={s.listings.active} delta={s.listings.newThisWeek} deltaLabel="new this week" onClick={() => onOpen('listings', { status: 'active' })} />
-        <StatTile label="Sold / rented" kn="ಮಾರಾಟವಾಗಿದೆ" value={s.listings.sold} onClick={() => onOpen('listings', { status: 'sold' })} />
-        <StatTile label="Hidden by moderation" kn="ಮರೆಮಾಡಲಾಗಿದೆ" value={s.listings.hidden} onClick={() => onOpen('listings', { visibility: 'hidden' })} />
+        <StatTile label="Users" kn="ಬಳಕೆದಾರರು" value={s.users.total} delta={s.users.newThisWeek} deltaLabel="this week" onClick={open('users')} />
+        <StatTile label="Active listings" kn="ಸಕ್ರಿಯ" value={s.listings.active} delta={s.listings.newThisWeek} deltaLabel="new this week" onClick={open('listings', { status: 'active' })} />
+        <StatTile label="Sold / rented" kn="ಮಾರಾಟವಾಗಿದೆ" value={s.listings.sold} onClick={open('listings', { status: 'sold' })} />
+        <StatTile label="Hidden by moderation" kn="ಮರೆಮಾಡಲಾಗಿದೆ" value={s.listings.hidden} onClick={open('listings', { visibility: 'hidden' })} />
         <StatTile label="Conversations" kn="ಸಂಭಾಷಣೆಗಳು" value={s.chat.conversations} />
         <StatTile label="Messages" kn="ಸಂದೇಶಗಳು" value={s.chat.messages} delta={s.chat.messagesThisWeek} deltaLabel="this week" />
         <StatTile
@@ -262,13 +322,13 @@ function Overview({ onOpen }) {
         )}
       </div>
 
-      {s.users.resetRequests > 0 && (
+      {s.users.resetRequests > 0 && can('users.reset') && (
         <button type="button" className="admin-alert" onClick={() => onOpen('users', { reset: 'asked' })}>
           <FaKey /> {s.users.resetRequests} user{s.users.resetRequests === 1 ? ' is' : 's are'} waiting for a password reset code. Call them and give them one →
         </button>
       )}
 
-      {hidden.length > 0 && (
+      {hidden.length > 0 && can('features') && (
         <button type="button" className="admin-alert admin-alert--soft" onClick={() => onOpen('features')}>
           <FaToggleOn /> Hidden from users: {hidden.map((f) => f.en).join(', ')}. Change in Features →
         </button>
@@ -336,6 +396,7 @@ function useDebounced(value, ms = 350) {
 }
 
 function Listings() {
+  const { can } = useAuth();
   const [params, setParams] = useSearchParams();
   const { districts } = useLocations();
   const [qInput, setQInput] = useState(params.get('q') || '');
@@ -460,12 +521,14 @@ function Listings() {
                     <td><small className="muted">{timeAgo(p.createdAt)}</small></td>
                     <td>
                       <div className="row-actions">
-                        {p.adminHidden ? (
+                        {can('listings.hide') && (p.adminHidden ? (
                           <button type="button" className="btn btn-outline btn-sm" onClick={() => unhide(p)}><FaEye /> Unhide</button>
                         ) : (
                           <button type="button" className="btn btn-outline btn-sm" onClick={() => hide(p)}><FaEyeSlash /> Hide</button>
+                        ))}
+                        {can('listings.delete') && (
+                          <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => remove(p)} aria-label={`Delete ${p.title}`}><FaTrash /></button>
                         )}
-                        <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => remove(p)} aria-label={`Delete ${p.title}`}><FaTrash /></button>
                       </div>
                     </td>
                   </tr>
@@ -482,7 +545,8 @@ function Listings() {
 
 /* ------------------------------------------------------------------ users */
 
-function Users({ me }) {
+function Users({ me, giveResetCode }) {
+  const { can, isSuperAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
   const [qInput, setQInput] = useState(params.get('q') || '');
   const q = useDebounced(qInput);
@@ -490,7 +554,7 @@ function Users({ me }) {
   const blocked = params.get('blocked') || '';
   const reset = params.get('reset') || '';
   const page = Number(params.get('page')) || 1;
-  const [given, setGiven] = useState(null); // { user, code, hours } after making a reset code
+  const [access, setAccess] = useState(null); // whose admin access the super admin is choosing
 
   const setFilter = (patch) => {
     const next = Object.fromEntries([...params.entries()]);
@@ -509,7 +573,7 @@ function Users({ me }) {
   const patch = async (u, body, okMsg) => {
     try {
       const { data: r } = await api.patch(`/admin/users/${u._id}`, body);
-      setData((d) => ({ ...d, items: d.items.map((x) => (x._id === u._id ? { ...x, ...r.user } : x)) }));
+      update(u._id, r.user);
       toast.success(okMsg);
     } catch (err) {
       toast.error(errMsg(err));
@@ -521,17 +585,12 @@ function Users({ me }) {
     if (reason === null) return;
     patch(u, { blocked: true, blockedReason: reason }, `${u.name} blocked`);
   };
-  const giveResetCode = async (u) => {
-    const adminNote = u.role === 'admin' ? '\n\nThis is an ADMIN account: the code lets whoever has it into the admin panel.' : '';
-    if (!window.confirm(`Password reset code for ${u.name}\n\nFirst call them on ${u.phone ? `+91 ${u.phone}` : 'their registered number'} and check it's really them.${adminNote}\n\nMake the code now?`)) return;
-    try {
-      const { data: r } = await api.post(`/admin/users/${u._id}/reset-code`);
-      setData((d) => ({ ...d, items: d.items.map((x) => (x._id === u._id ? { ...x, resetCodeUntil: r.expires } : x)) }));
-      setGiven({ user: u, code: r.code, hours: r.hours });
-    } catch (err) {
-      toast.error(errMsg(err));
-    }
-  };
+  const update = (id, changes) => setData((d) => ({ ...d, items: d.items.map((x) => (x._id === id ? { ...x, ...changes } : x)) }));
+  const resetButton = (u) => (
+    <button type="button" className={`btn btn-sm ${u.resetRequestedAt && !u.resetCodeUntil ? 'btn-primary' : 'btn-outline'}`} onClick={() => giveResetCode(u, (expires) => update(u._id, { resetCodeUntil: expires }))}>
+      <FaKey /> Reset code
+    </button>
+  );
   const remove = async (u) => {
     if (!window.confirm(`Delete ${u.name} (${u.phone ? `+91 ${u.phone}` : u.email}) and ALL of their ${u.listings} ads? This cannot be undone.`)) return;
     try {
@@ -592,12 +651,16 @@ function Users({ me }) {
                         </span>
                       </div>
                     </td>
-                    <td><span className="cell-stack"><span>{u.phone ? `+91 ${u.phone}` : 'No mobile'}</span><small className="muted">{u.email || 'No email'}</small></span></td>
+                    <td><span className="cell-stack"><span>{u.phone ? `+91 ${u.phone}` : 'No mobile'}</span><small className="muted">{u.email || (self ? <>No email · <Link to="/profile#email" className="link-btn">Add</Link></> : 'No email')}</small></span></td>
                     <td><small className="muted">{new Date(u.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</small></td>
                     <td className="num">{u.activeListings}<small className="muted"> / {u.listings}</small></td>
                     <td>
                       <span className="cell-stack">
-                        <span className={`badge ${u.role === 'admin' ? 'badge-admin' : 'badge-soft'}`}>{u.role === 'admin' ? 'Admin' : u.accountType === 'agent' ? 'Agent' : 'User'}</span>
+                        {u.superAdmin ? (
+                          <span className="badge badge-super"><FaCrown /> Super admin</span>
+                        ) : (
+                          <span className={`badge ${u.role === 'admin' ? 'badge-admin' : 'badge-soft'}`}>{u.role === 'admin' ? 'Admin' : u.accountType === 'agent' ? 'Agent' : 'User'}</span>
+                        )}
                         {u.blocked && <span className="badge badge-danger" title={u.blockedReason}>Blocked</span>}
                         {u.resetCodeUntil ? (
                           <span className="badge badge-soft" title={`Unused code, works until ${new Date(u.resetCodeUntil).toLocaleString('en-IN')}`}>Reset code given</span>
@@ -614,30 +677,31 @@ function Users({ me }) {
                       ) : (
                         <div className="row-actions row-actions-wrap">
                           {u.role === 'admin' ? (
-                            <>
-                              <button type="button" className={`btn btn-sm ${u.resetRequestedAt && !u.resetCodeUntil ? 'btn-primary' : 'btn-outline'}`} onClick={() => giveResetCode(u)}>
-                                <FaKey /> Reset code
-                              </button>
-                              <button type="button" className="btn btn-outline btn-sm" onClick={() => window.confirm(`Remove admin access from ${u.name}?`) && patch(u, { role: 'user' }, 'Admin access removed')}>
-                                <FaUserShield /> Remove admin
-                              </button>
-                            </>
+                            isSuperAdmin && !u.superAdmin ? (
+                              <>
+                                <button type="button" className="btn btn-outline btn-sm" onClick={() => setAccess(u)}><FaSlidersH /> Access</button>
+                                {resetButton(u)}
+                                <button type="button" className="btn btn-outline btn-sm danger" onClick={() => window.confirm(`Remove admin access from ${u.name}?`) && patch(u, { role: 'user' }, 'Admin access removed')}>
+                                  <FaUserShield /> Remove admin
+                                </button>
+                              </>
+                            ) : <small className="muted">—</small>
                           ) : (
                             <>
-                              <button type="button" className="btn btn-outline btn-sm" onClick={() => window.confirm(`Give ${u.name} full admin access?`) && patch(u, { role: 'admin' }, `${u.name} is now an admin`)} disabled={u.blocked}>
-                                <FaUserShield /> Make admin
-                              </button>
-                              {!u.blocked && (
-                                <button type="button" className={`btn btn-sm ${u.resetRequestedAt && !u.resetCodeUntil ? 'btn-primary' : 'btn-outline'}`} onClick={() => giveResetCode(u)}>
-                                  <FaKey /> Reset code
+                              {isSuperAdmin && (
+                                <button type="button" className="btn btn-outline btn-sm" onClick={() => setAccess(u)} disabled={u.blocked}>
+                                  <FaUserShield /> Make admin
                                 </button>
                               )}
-                              {u.blocked ? (
+                              {can('users.reset') && !u.blocked && resetButton(u)}
+                              {can('users.block') && (u.blocked ? (
                                 <button type="button" className="btn btn-outline btn-sm" onClick={() => patch(u, { blocked: false }, `${u.name} unblocked`)}><FaUserCheck /> Unblock</button>
                               ) : (
                                 <button type="button" className="btn btn-outline btn-sm danger" onClick={() => block(u)}><FaUserSlash /> Block</button>
+                              ))}
+                              {can('users.delete') && (
+                                <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => remove(u)} aria-label={`Delete ${u.name}`}><FaTrash /></button>
                               )}
-                              <button type="button" className="btn btn-ghost btn-sm danger" onClick={() => remove(u)} aria-label={`Delete ${u.name}`}><FaTrash /></button>
                             </>
                           )}
                         </div>
@@ -652,21 +716,7 @@ function Users({ me }) {
       )}
       <Pagination page={data.page} pages={data.pages} onChange={(n) => setFilter({ page: String(n) })} />
 
-      <Modal open={Boolean(given)} onClose={() => setGiven(null)} title="Password reset code">
-        {given && (
-          <>
-            <p>Read this code to <b>{given.user.name}</b> on the call to <b>{given.user.phone ? `+91 ${given.user.phone}` : given.user.email}</b>:</p>
-            <p className="reset-code">{given.code}</p>
-            <p className="muted">
-              It works once, for {given.hours} hours. They open Login → Forgot password → “I already have a code”, then enter their
-              mobile number, this code and a new password. This window is the only place the code is shown.
-            </p>
-            <div className="modal-actions">
-              <button type="button" className="btn btn-primary" onClick={() => setGiven(null)}>Done</button>
-            </div>
-          </>
-        )}
-      </Modal>
+      {access && <AccessModal user={access} onClose={() => setAccess(null)} onSaved={(saved) => { update(saved._id, saved); setAccess(null); }} />}
     </div>
   );
 }
@@ -675,6 +725,16 @@ function Users({ me }) {
 
 /** On / off switches for parts of the site (saved on the server; the API also refuses the actions of a switched-off feature). */
 function Features() {
+  const { can } = useAuth();
+  return can('features') ? <FeatureSwitches showLogo={can('logo')} /> : (
+    <div>
+      <div className="admin-head"><h1>Logo <small className="kn">ಲೋಗೋ</small></h1></div>
+      <LogoPicker />
+    </div>
+  );
+}
+
+function FeatureSwitches({ showLogo }) {
   const { apply } = useFeatures();
   const [data, setData] = useState(null);
   const [saving, setSaving] = useState('');
@@ -720,6 +780,8 @@ function Features() {
       {!f.chat && !f.phone && (
         <p className="admin-warn" role="alert">⚠️ Chat and phone numbers are both off, so buyers have no way to contact sellers.</p>
       )}
+
+      {showLogo && <LogoPicker />}
 
       {FEATURE_GROUPS.map((g) => (
         <section className="card admin-card feature-group" key={g.title}>

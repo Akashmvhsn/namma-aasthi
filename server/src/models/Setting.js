@@ -4,7 +4,7 @@ const { Schema } = mongoose;
 
 /**
  * Site-wide settings an admin changes from the admin panel, one document per setting
- * (_id 'features': which parts of the site users can see and use).
+ * (_id 'features': which parts of the site users can see and use; 'logo': the logo beside the site's name).
  */
 const settingSchema = new Schema(
   {

@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
-  FaSearch, FaPlus, FaComments, FaHeart, FaListUl, FaUserCircle, FaSignOutAlt, FaHome, FaThLarge, FaUserShield, FaLanguage,
+  FaSearch, FaPlus, FaComments, FaHeart, FaListUl, FaUserCircle, FaSignOutAlt, FaHome, FaThLarge, FaUserShield, FaLanguage, FaEnvelope,
 } from 'react-icons/fa';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLang } from '../context/LangContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import { useCanPost, useFeatures } from '../context/FeaturesContext.jsx';
-import KarnatakaFlag, { FlagStripe } from './KarnatakaFlag.jsx';
+import { FlagStripe } from './KarnatakaFlag.jsx';
+import { Brand } from './SiteLogo.jsx';
 import { Avatar } from './Common.jsx';
 import { PINCODE_RX } from '../utils/areas.js';
 
@@ -69,6 +71,7 @@ function UserMenu({ user, onLogout }) {
           <div className="dropdown-head">
             <strong>{tr('Hello', 'ನಮಸ್ಕಾರ')}, {user.name.split(' ')[0]}!</strong>
             <span className="muted">{user.phone ? `+91 ${user.phone}` : user.email}</span>
+            {!user.email && <Link to="/profile#email" className="dropdown-email"><FaEnvelope /> Add your email <small className="kn">ಇಮೇಲ್ ಸೇರಿಸಿ</small></Link>}
           </div>
           {user.role === 'admin' && (
             <Link to="/admin" className="dropdown-admin"><FaUserShield /> Admin panel <small className="kn">ನಿರ್ವಾಹಕ</small></Link>
@@ -87,8 +90,8 @@ function UserMenu({ user, onLogout }) {
 export default function Navbar() {
   const { user, logout } = useAuth();
   const { unread } = useSocket();
-  const { tr } = useLang();
-  const { on } = useFeatures();
+  const { bi, tr } = useLang();
+  const { on, logo } = useFeatures();
   const canPost = useCanPost();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
@@ -96,6 +99,10 @@ export default function Navbar() {
   const onSearch = (e) => {
     e.preventDefault();
     const text = q.trim();
+    if (PINCODE_RX.test(text) && !on('pincodeSearch')) {
+      toast(bi('Please search by district, city or area name', 'ಜಿಲ್ಲೆ, ನಗರ ಅಥವಾ ಪ್ರದೇಶದ ಹೆಸರಿನಿಂದ ಹುಡುಕಿ'));
+      return;
+    }
     navigate(!text ? '/properties' : `/properties?${PINCODE_RX.test(text) ? 'pincode' : 'q'}=${encodeURIComponent(text)}`);
   };
 
@@ -104,11 +111,7 @@ export default function Navbar() {
       <FlagStripe />
       <div className="container nav-inner">
         <Link to="/" className="brand" aria-label="Namma Aasthi home">
-          <KarnatakaFlag width={40} waving />
-          <span className="brand-text">
-            <span className="brand-kn kn kn-keep">ನಮ್ಮ ಆಸ್ತಿ</span>
-            <span className="brand-en">Namma Aasthi</span>
-          </span>
+          <Brand logo={logo} waving />
         </Link>
 
         <form className="nav-search" onSubmit={onSearch} role="search">
@@ -116,7 +119,7 @@ export default function Navbar() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder={tr('Search area, pincode, district…', 'Search area, pincode, district…  ಹುಡುಕಿ')}
+            placeholder={on('pincodeSearch') ? tr('Search area, pincode, district…', 'Search area, pincode, district…  ಹುಡುಕಿ') : tr('Search area, city, district…', 'Search area, city, district…  ಹುಡುಕಿ')}
             aria-label="Search properties"
           />
         </form>

@@ -8,7 +8,7 @@ import {
   AGE_BUCKETS, AREA_UNITS, BHK_TYPES, CATEGORIES, DIMENSIONS, FACING, LEVELS, LISTING_TYPES,
 } from '../data/constants.js';
 import LocationPicker from './LocationPicker.jsx';
-import HotAreas from './HotAreas.jsx';
+import HotAreas, { AreaButtons } from './HotAreas.jsx';
 import { useFeatures } from '../context/FeaturesContext.jsx';
 import BudgetChips from './BudgetChips.jsx';
 import { Modal } from './Common.jsx';
@@ -33,7 +33,7 @@ const Section = ({ title, kn, children, extra }) => (
 
 export default function FilterPanel({ filters, onApply, onClose }) {
   const { on } = useFeatures();
-  const { districts, getDistrict } = useLocations();
+  const { districts, getDistrict, hotAreas } = useLocations();
   const { bi } = useLang();
   const [draft, setDraft] = useState({ ...EMPTY_FILTERS, ...filters });
   const [mapOpen, setMapOpen] = useState(false);
@@ -51,12 +51,14 @@ export default function FilterPanel({ filters, onApply, onClose }) {
     });
   const single = (k, v) => set(k, draft[k] === v ? '' : v);
 
-  // Hot area, pincode and district are three ways to say where, so choosing one clears the others
+  // With pincode search on, a hot area, a pincode and a district are three ways to say where, so choosing one
+  // clears the others. With it off, the district comes first and its hot areas narrow it down.
+  const byPincode = on('pincodeSearch');
   const toggleArea = ({ id }) =>
     setDraft((d) => {
       const ids = d.area ? d.area.split(',') : [];
       const area = (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]).join(',');
-      return { ...d, area, pincode: '', district: '', taluk: '' };
+      return { ...d, area, pincode: '', district: byPincode ? '' : d.district, taluk: '' };
     });
   const onPincode = (e) => {
     const pincode = e.target.value.replace(/\D/g, '').slice(0, 6);
@@ -64,6 +66,8 @@ export default function FilterPanel({ filters, onApply, onClose }) {
   };
 
   const district = getDistrict(draft.district);
+  const districtAreas = byPincode || !district ? [] : hotAreas.filter((a) => a.district === district.name);
+  const areaIds = draft.area ? draft.area.split(',') : [];
   const hasGeo = draft.lat !== '' && draft.lng !== '';
 
   const setCentre = (p, place) =>
@@ -122,6 +126,39 @@ export default function FilterPanel({ filters, onApply, onClose }) {
 
   const mapFocus = district ? { lat: district.lat, lng: district.lng, zoom: 11 } : undefined;
 
+  const hotSection = on('hotAreas') && (
+    <Section
+      title={districtAreas.length ? `Hot areas in ${district.name}` : 'Hot cities & areas'}
+      kn="ಜನಪ್ರಿಯ ಪ್ರದೇಶಗಳು"
+      extra={draft.area && <button type="button" className="link-btn" onClick={() => set('area', '')}>Clear</button>}
+    >
+      {districtAreas.length ? (
+        <div className="hot-areas">
+          <AreaButtons key={district.name} areas={districtAreas} selected={areaIds} onPick={toggleArea} limit={8} />
+        </div>
+      ) : (
+        <HotAreas selected={areaIds} onPick={toggleArea} limit={6} />
+      )}
+    </Section>
+  );
+
+  const pincodeSection = (
+    <Section title="Pincode" kn="ಪಿನ್ ಕೋಡ್">
+      <input className="input" inputMode="numeric" placeholder="e.g. 560066" value={draft.pincode} onChange={onPincode} aria-label="Pincode" />
+    </Section>
+  );
+
+  const districtSection = (
+    <Section title="District" kn="ಜಿಲ್ಲೆ">
+      <select className="input" value={draft.district} onChange={(e) => setDraft((d) => ({ ...d, district: e.target.value, taluk: '', area: '', pincode: '' }))}>
+        <option value="">{bi('All 31 districts', 'ಎಲ್ಲಾ ಜಿಲ್ಲೆಗಳು')}</option>
+        {districts.map((d) => (
+          <option key={d.name} value={d.name}>{bi(d.name, d.kn)}</option>
+        ))}
+      </select>
+    </Section>
+  );
+
   return (
     <div className="filters">
       <div className="filters-head">
@@ -146,31 +183,10 @@ export default function FilterPanel({ filters, onApply, onClose }) {
           </div>
         </Section>
 
-        {on('hotAreas') && (
-          <Section
-            title="Hot cities & areas"
-            kn="ಜನಪ್ರಿಯ ಪ್ರದೇಶಗಳು"
-            extra={draft.area && <button type="button" className="link-btn" onClick={() => set('area', '')}>Clear</button>}
-          >
-            <HotAreas selected={draft.area ? draft.area.split(',') : []} onPick={toggleArea} limit={6} />
-          </Section>
-        )}
-
-        <Section title="Pincode" kn="ಪಿನ್ ಕೋಡ್">
-          <input className="input" inputMode="numeric" placeholder="e.g. 560066" value={draft.pincode} onChange={onPincode} aria-label="Pincode" />
-        </Section>
-
-        <Section title="District" kn="ಜಿಲ್ಲೆ">
-          <select className="input" value={draft.district} onChange={(e) => setDraft((d) => ({ ...d, district: e.target.value, taluk: '', area: '', pincode: '' }))}>
-            <option value="">{bi('All 31 districts', 'ಎಲ್ಲಾ ಜಿಲ್ಲೆಗಳು')}</option>
-            {districts.map((d) => (
-              <option key={d.name} value={d.name}>{bi(d.name, d.kn)}</option>
-            ))}
-          </select>
-        </Section>
+        {byPincode ? <>{hotSection}{pincodeSection}{districtSection}</> : <>{districtSection}{hotSection}</>}
 
         <Section title="Taluk" kn="ತಾಲ್ಲೂಕು">
-          <select className="input" value={draft.taluk} disabled={!district} onChange={(e) => set('taluk', e.target.value)}>
+          <select className="input" value={draft.taluk} disabled={!district} onChange={(e) => setDraft((d) => ({ ...d, taluk: e.target.value, area: '' }))}>
             <option value="">{district ? `All taluks of ${district.name}` : 'Select a district first'}</option>
             {district?.taluks.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>

@@ -11,6 +11,7 @@
     "seed": "node src/seed.js",
     "seed:clear": "node src/seed.js --clear",
     "create-admin": "node src/scripts/createAdmin.js",
+    "make-super-admin": "node src/scripts/makeSuperAdmin.js",
     "migrate-uploads": "node src/scripts/migrateUploads.js",
     "test-mail": "node src/scripts/testMail.js"
   },

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaEdit, FaEye, FaTrash, FaCheckCircle, FaUndo, FaPlus } from 'react-icons/fa';
 import api, { errCode, errMsg, mediaUrl } from '../api/client.js';
@@ -152,12 +152,75 @@ export function Favorites() {
 }
 
 /* ---------------- Profile ---------------- */
+/**
+ * Add, change or remove the account's email. It asks for the password because reset codes go to the email:
+ * whoever controls it controls the account. /profile#email opens straight here.
+ */
+function EmailCard() {
+  const { user, updateProfile } = useAuth();
+  const { bi, tr } = useLang();
+  const { hash, key } = useLocation();
+  const card = useRef(null);
+  const input = useRef(null);
+  const [email, setEmail] = useState(user.email || '');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const next = email.trim().toLowerCase();
+  const changed = next !== (user.email || '');
+
+  useEffect(() => {
+    if (hash !== '#email') return;
+    card.current?.scrollIntoView({ block: 'start' });
+    input.current?.focus({ preventScroll: true });
+  }, [hash, key]);
+
+  const save = async (e) => {
+    e.preventDefault();
+    if (!next && !window.confirm(tr('Remove your email? You will log in with your mobile number only.', 'ಇಮೇಲ್ ತೆಗೆಯಬೇಕೇ? ಮೊಬೈಲ್ ಸಂಖ್ಯೆಯಿಂದ ಮಾತ್ರ ಲಾಗಿನ್ ಆಗಬಹುದು.'))) return;
+    setBusy(true);
+    try {
+      const u = await updateProfile({ email: next, currentPassword: password });
+      setEmail(u.email || '');
+      setPassword('');
+      toast.success(next ? bi('Email saved', 'ಇಮೇಲ್ ಉಳಿಸಲಾಗಿದೆ') : bi('Email removed', 'ಇಮೇಲ್ ತೆಗೆಯಲಾಗಿದೆ'));
+    } catch (err) {
+      toast.error(errMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="card email-card" id="email" ref={card} onSubmit={save}>
+      <h2 className="card-title">{user.email ? 'Email' : 'Add your email'} <small className="kn">{user.email ? 'ಇಮೇಲ್' : 'ಇಮೇಲ್ ಸೇರಿಸಿ'}</small></h2>
+      <p className="help">
+        Log in with it, and get a code by email if you forget your password.
+        <span className="kn"> ಲಾಗಿನ್ ಆಗಲು ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್ ಮರೆತರೆ ಕೋಡ್ ಪಡೆಯಲು.</span>
+      </p>
+      <label className="field">
+        <span className="field-label">Email address <small className="kn">ಇಮೇಲ್ ವಿಳಾಸ</small></span>
+        <input ref={input} className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" autoComplete="email" maxLength={254} />
+      </label>
+      {changed && (
+        <label className="field">
+          <span className="field-label">Your password <b className="req">*</b> <small className="kn">ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್</small></span>
+          <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoComplete="current-password" />
+          <span className="help">To check it’s you.</span>
+        </label>
+      )}
+      <button type="submit" className="btn btn-primary" disabled={busy || !changed}>
+        {!user.email ? bi('Add email', 'ಸೇರಿಸಿ') : next ? bi('Update email', 'ಬದಲಿಸಿ') : bi('Remove email', 'ತೆಗೆಯಿರಿ')}
+      </button>
+    </form>
+  );
+}
+
 export function Profile() {
   const { on } = useFeatures();
   const { user, updateProfile } = useAuth();
   const { bi, tr } = useLang();
   const { districts } = useLocations();
-  const [form, setForm] = useState({ name: user.name, phone: user.phone || '', email: user.email || '', district: user.district || '', accountType: user.accountType || 'user' });
+  const [form, setForm] = useState({ name: user.name, phone: user.phone || '', district: user.district || '', accountType: user.accountType || 'user' });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
   const [busy, setBusy] = useState(false);
 
@@ -169,7 +232,7 @@ export function Profile() {
     }
     setBusy(true);
     try {
-      await updateProfile({ ...form, email: form.email.trim() });
+      await updateProfile(form);
       toast.success(bi('Profile saved', 'ಉಳಿಸಲಾಗಿದೆ'));
     } catch (err) {
       toast.error(errMsg(err));
@@ -219,11 +282,6 @@ export function Profile() {
             <span className="help">Used to log in. Shown only to logged-in buyers on your ads.</span>
           </label>
           <label className="field">
-            <span className="field-label">Email <small className="muted">(optional)</small> <small className="kn">ಇಮೇಲ್</small></span>
-            <input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@gmail.com" />
-            <span className="help">If added, you can also log in with this email and the same password.</span>
-          </label>
-          <label className="field">
             <span className="field-label">Home district <small className="kn">ಜಿಲ್ಲೆ</small></span>
             <select className="input" value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })}>
               <option value="">Select</option>
@@ -239,20 +297,23 @@ export function Profile() {
           <button type="submit" className="btn btn-primary" disabled={busy}>{bi('Save', 'ಉಳಿಸಿ')}</button>
         </form>
 
-        <form className="card" onSubmit={savePassword}>
-          <h2 className="card-title">Change password <small className="kn">ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಿ</small></h2>
-          <p className="help">One password works for both your mobile number and email login.</p>
-          <label className="field">
-            <span className="field-label">Current password</span>
-            <input className="input" type="password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} required autoComplete="current-password" />
-          </label>
-          <label className="field">
-            <span className="field-label">New password</span>
-            <input className="input" type="password" minLength={6} value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} required autoComplete="new-password" />
-          </label>
-          <button type="submit" className="btn btn-outline" disabled={busy}>Update password</button>
-          {on('quotes') && <div style={{ marginTop: 20 }}><QuoteBanner variant="card" /></div>}
-        </form>
+        <div className="profile-side">
+          <EmailCard />
+          <form className="card" onSubmit={savePassword}>
+            <h2 className="card-title">Change password <small className="kn">ಪಾಸ್‌ವರ್ಡ್ ಬದಲಿಸಿ</small></h2>
+            <p className="help">One password works for both your mobile number and email login.</p>
+            <label className="field">
+              <span className="field-label">Current password</span>
+              <input className="input" type="password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} required autoComplete="current-password" />
+            </label>
+            <label className="field">
+              <span className="field-label">New password</span>
+              <input className="input" type="password" minLength={6} value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} required autoComplete="new-password" />
+            </label>
+            <button type="submit" className="btn btn-outline" disabled={busy}>Update password</button>
+            {on('quotes') && <div style={{ marginTop: 20 }}><QuoteBanner variant="card" /></div>}
+          </form>
+        </div>
       </div>
     </div>
   );

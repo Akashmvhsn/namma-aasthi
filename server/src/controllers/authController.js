@@ -162,7 +162,11 @@ export const me = asyncHandler(async (req, res) => {
   res.json({ user: req.user.toJSON() });
 });
 
-/** PUT /api/auth/me { name?, phone?, email?, district?, accountType?, currentPassword?, newPassword? } */
+/**
+ * PUT /api/auth/me { name?, phone?, email?, district?, accountType?, currentPassword?, newPassword? }
+ * Adding, changing or removing the email needs currentPassword: reset codes go to it, so someone holding a
+ * signed-in phone could otherwise take the account over.
+ */
 export const updateMe = asyncHandler(async (req, res) => {
   const user = await User.findById(req.user._id).select('+password');
   const { name, phone, email, district, accountType, currentPassword, newPassword } = req.body;
@@ -182,17 +186,16 @@ export const updateMe = asyncHandler(async (req, res) => {
     user.phone = p;
   }
 
-  if (email !== undefined) {
-    const e = String(email || '').trim().toLowerCase();
-    if (!e) {
-      user.email = undefined;
-    } else {
-      if (!EMAIL_RX.test(e)) throw new ApiError(400, 'Please enter a valid email address');
-      if (e !== user.email && (await User.exists({ email: e, _id: { $ne: user._id } }))) {
-        throw new ApiError(409, 'This email is already used by another account');
-      }
-      user.email = e;
+  const newEmail = email === undefined ? user.email : String(email || '').trim().toLowerCase() || undefined;
+  const emailChanged = newEmail !== (user.email || undefined);
+  if (emailChanged) {
+    if (newEmail && !EMAIL_RX.test(newEmail)) throw new ApiError(400, 'Please enter a valid email address');
+    if (!currentPassword) throw new ApiError(400, 'Enter your current password to change your email');
+    if (!(await user.comparePassword(String(currentPassword)))) throw new ApiError(400, 'Current password is incorrect');
+    if (newEmail && (await User.exists({ email: newEmail, _id: { $ne: user._id } }))) {
+      throw new ApiError(409, 'This email is already used by another account');
     }
+    user.email = newEmail;
   }
   if (!user.phone && !user.email) throw new ApiError(400, 'Keep at least a mobile number or an email');
 
@@ -219,7 +222,7 @@ export const updateMe = asyncHandler(async (req, res) => {
   }
 
   await user.save();
-  if (newPassword) {
+  if (newPassword || emailChanged) {
     await clearResetRequest(user._id);
     user.resetRequestedAt = undefined; // so the reply doesn't show it either
   }

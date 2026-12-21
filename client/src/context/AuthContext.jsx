@@ -65,6 +65,9 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
+  // Admin panel: the super admin may have changed what this admin can do since the page was opened
+  const refreshUser = useCallback(() => api.get('/auth/me').then((r) => setUser(r.data.user)).catch(() => {}), []);
+
   const toggleFavorite = useCallback(async (propertyId) => {
     const { data } = await api.post(`/users/favorites/${propertyId}`);
     setUser((u) => (u ? { ...u, favorites: data.favorites } : u));
@@ -77,9 +80,15 @@ export function AuthProvider({ children }) {
   );
 
   const isAdmin = user?.role === 'admin';
+  const isSuperAdmin = Boolean(isAdmin && user.superAdmin);
+  // What this admin may do (data/adminAccess.js). The server decides; this only hides what it would refuse.
+  const can = useCallback(
+    (permission) => Boolean(isAdmin && (isSuperAdmin || !user.permissions || user.permissions.includes(permission))),
+    [user, isAdmin, isSuperAdmin]
+  );
   const value = useMemo(
-    () => ({ user, token, loading, isAdmin, login, register, resetPassword, adminLogin, logout, updateProfile, toggleFavorite, isFavorite }),
-    [user, token, loading, isAdmin, login, register, resetPassword, adminLogin, logout, updateProfile, toggleFavorite, isFavorite]
+    () => ({ user, token, loading, isAdmin, isSuperAdmin, can, login, register, resetPassword, adminLogin, logout, updateProfile, refreshUser, toggleFavorite, isFavorite }),
+    [user, token, loading, isAdmin, isSuperAdmin, can, login, register, resetPassword, adminLogin, logout, updateProfile, refreshUser, toggleFavorite, isFavorite]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -1,11 +1,12 @@
 import mongoose from 'mongoose';
 import Property, { PUBLIC_FILTER } from '../models/Property.js';
 import { ApiError, asyncHandler, escapeRegex } from '../utils/http.js';
+import { can } from '../utils/permissions.js';
 import { parsePropertyInput, PINCODE_RX } from '../utils/propertyInput.js';
 import { removeUploadedFiles, storeFile, storeFiles } from '../utils/files.js';
 import { sellerType } from '../models/User.js';
 import { assertCanPost, postingQuota } from '../services/postingService.js';
-import { assertFeature } from '../services/features.js';
+import { assertFeature, isOn } from '../services/features.js';
 import { HOT_AREA_MAP, HOT_AREAS } from '../data/hotAreas.js';
 
 /** Upload new images + optional video; on any failure, remove what was already stored. */
@@ -22,6 +23,7 @@ async function storeMedia(images, video) {
 const mediaNames = ({ storedImages, storedVideo }) => [...storedImages.map((i) => i.filename), storedVideo?.filename];
 import {
   LISTING_TYPES, ALL_CATEGORIES, BHK_TYPES, LEVELS, AREA_UNITS, FACING, FURNISHING, MIN_IMAGES, MAX_IMAGES, MAX_IMAGE_MB, STATUSES,
+  canonicalCategory, storedCategories,
 } from '../data/constants.js';
 
 const SORTS = {
@@ -74,6 +76,7 @@ const namedAfter = ({ name, district }) => {
  * Filters: q, area (hot area ids, comma separated), pincode, district, taluk, listingType, category, bhk, minPrice, maxPrice, minAge, maxAge,
  *          minArea, maxArea, areaUnit, dimension (e.g. 30x40), facing, furnishing,
  *          lat, lng, radius (km), sort, page, limit, owner
+ * Pincodes can't be searched (pincode, or a pincode in q) while the admin has switched pincode search off.
  */
 export const listProperties = asyncHandler(async (req, res) => {
   const q = req.query;
@@ -99,6 +102,7 @@ export const listProperties = asyncHandler(async (req, res) => {
   // Pincode: exact. Ads from before the pincode was required have none; those match by the area's name instead.
   const pincode = String(q.pincode || '').trim();
   if (pincode) {
+    await assertFeature('pincodeSearch', 'Search by pincode is turned off right now. Please search by district or area.');
     const sameArea = PINCODE_RX.test(pincode) ? HOT_AREAS.filter((a) => a.pincode === pincode) : [];
     and.push({ $or: [{ 'location.pincode': pincode }, ...sameArea.map((a) => ({ 'location.pincode': null, ...namedAfter(a) }))] });
   }
@@ -106,7 +110,7 @@ export const listProperties = asyncHandler(async (req, res) => {
   const listingTypes = csv(q.listingType, LISTING_TYPES);
   if (listingTypes.length) filter.listingType = { $in: listingTypes };
   const categories = csv(q.category, ALL_CATEGORIES);
-  if (categories.length) filter.category = { $in: categories };
+  if (categories.length) filter.category = { $in: categories.flatMap(storedCategories) };
   const bhks = csv(q.bhk, BHK_TYPES);
   if (bhks.length) filter.bhk = { $in: bhks };
   const levels = csv(q.levels, LEVELS);
@@ -153,7 +157,8 @@ export const listProperties = asyncHandler(async (req, res) => {
     and.push({
       $or: [
         { title: rx }, { description: rx }, { 'location.locality': rx },
-        { 'location.taluk': rx }, { 'location.district': rx }, { 'location.address': rx }, { 'location.pincode': rx },
+        { 'location.taluk': rx }, { 'location.district': rx }, { 'location.address': rx },
+        ...((await isOn('pincodeSearch')) ? [{ 'location.pincode': rx }] : []),
       ],
     });
   }
@@ -232,9 +237,9 @@ export const getProperty = asyncHandler(async (req, res) => {
 
   const ownerId = String(property.owner?._id || property.owner);
   const isOwner = Boolean(req.user && String(req.user._id) === ownerId);
-  const isAdmin = req.user?.role === 'admin';
+  const seesHidden = can(req.user, 'listings.view');
   const hidden = property.status === 'inactive' || property.adminHidden || property.ownerBlocked;
-  if (hidden && !isOwner && !isAdmin) throw new ApiError(404, 'This ad is no longer available');
+  if (hidden && !isOwner && !seesHidden) throw new ApiError(404, 'This ad is no longer available');
 
   if (!isOwner) {
     Property.updateOne({ _id: id }, { $inc: { views: 1 } }, { timestamps: false }).catch(() => {});
@@ -259,7 +264,7 @@ export const getContact = asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) throw new ApiError(404, 'Property not found');
   const property = await Property.findById(req.params.id).populate('owner', 'name phone').lean();
   if (!property) throw new ApiError(404, 'Property not found');
-  const privileged = req.user.role === 'admin' || String(property.owner?._id) === String(req.user._id);
+  const privileged = can(req.user, 'listings.view') || String(property.owner?._id) === String(req.user._id);
   if ((property.adminHidden || property.ownerBlocked) && !privileged) throw new ApiError(404, 'This ad is no longer available');
   if (!privileged) await assertFeature('phone', 'Phone numbers are hidden on Namma Aasthi right now.');
   const phone = property.contactPhone || property.owner?.phone;
@@ -283,7 +288,8 @@ export const similarProperties = asyncHandler(async (req, res) => {
     .select('-contactPhone -description')
     .lean();
   // prefer the same category first (stable sort keeps newest-first within each group)
-  items.sort((a, b) => (b.category === p.category) - (a.category === p.category));
+  const same = (x) => canonicalCategory(x.category) === canonicalCategory(p.category);
+  items.sort((a, b) => same(b) - same(a));
   res.json({ items: items.slice(0, 6) });
 });
 

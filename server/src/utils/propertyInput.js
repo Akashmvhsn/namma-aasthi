@@ -2,7 +2,7 @@ import { DISTRICT_MAP, KARNATAKA_BOUNDS } from '../data/karnataka.js';
 import {
   LISTING_TYPES, CATEGORIES, RETIRED_CATEGORIES, BHK_TYPES, LEVELS, BHK_REQUIRED_CATEGORIES, BHK_OPTIONAL_CATEGORIES,
   LAND_CATEGORIES, FARM_CATEGORIES, AREA_UNITS, FURNISHING, FACING, CONSTRUCTION_STATUS,
-  WATER_SOURCES, SOIL_TYPES, LAND_CONVERSION, AMENITIES,
+  WATER_SOURCES, SOIL_TYPES, LAND_CONVERSION, AMENITIES, canonicalCategory,
 } from '../data/constants.js';
 import { ApiError } from './http.js';
 
@@ -42,8 +42,9 @@ export function parsePropertyInput(raw = {}, { currentCategory } = {}) {
   d.listingType = oneOf(raw.listingType, LISTING_TYPES);
   if (!d.listingType) errors.push('Choose Sale, Rent or Lease');
 
-  d.category = oneOf(raw.category, CATEGORIES)
-    || (raw.category && raw.category === currentCategory && RETIRED_CATEGORIES.includes(raw.category) ? raw.category : undefined);
+  const category = canonicalCategory(raw.category);
+  d.category = oneOf(category, CATEGORIES)
+    || (category && category === currentCategory && RETIRED_CATEGORIES.includes(category) ? category : undefined);
   if (!d.category) errors.push('Choose a property type');
 
   const isLand = LAND_CATEGORIES.includes(d.category);

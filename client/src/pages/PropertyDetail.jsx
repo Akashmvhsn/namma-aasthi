@@ -59,7 +59,6 @@ export default function PropertyDetail() {
     setPhone('');
     api.get(`/properties/${id}`).then((r) => alive && setP(r.data.property)).catch((e) => alive && setError(errMsg(e)));
     api.get(`/properties/${id}/similar`).then((r) => alive && setSimilar(r.data.items)).catch(() => {});
-    window.scrollTo(0, 0);
     return () => {
       alive = false;
     };

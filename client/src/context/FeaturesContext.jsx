@@ -1,11 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import api from '../api/client.js';
-import { FEATURE_KEYS } from '../data/features.js';
+import { FEATURE_KEYS, LOGOS } from '../data/features.js';
 import { useAuth } from './AuthContext.jsx';
 
 /*
- * Which parts of the site the admin has left on (Admin → Features). The last known answer is kept in this
- * browser so a switched-off feature doesn't flash on while the page loads; it is checked again on every
+ * Which parts of the site the admin has left on, and the logo they chose (Admin → Features). The last known answer is kept in this
+ * browser so a switched-off feature (or the wrong logo) doesn't flash up while the page loads; it is checked again on every
  * visit and whenever the tab comes back into view.
  */
 const KEY = 'na_features';
@@ -20,7 +20,17 @@ const readSaved = () => {
   }
 };
 
-const FeaturesContext = createContext({ features: ALL_ON, on: () => true, apply() {} });
+const LOGO_KEY = 'na_logo';
+const knownLogo = (key) => (LOGOS.some((l) => l.key === key) ? key : LOGOS[0].key);
+const readLogo = () => {
+  try {
+    return knownLogo(localStorage.getItem(LOGO_KEY));
+  } catch {
+    return LOGOS[0].key;
+  }
+};
+
+const FeaturesContext = createContext({ features: ALL_ON, on: () => true, apply() {}, logo: LOGOS[0].key, applyLogo() {} });
 
 export function FeaturesProvider({ children }) {
   const [features, setFeatures] = useState(() => ({ ...ALL_ON, ...readSaved() }));
@@ -36,10 +46,24 @@ export function FeaturesProvider({ children }) {
     }
   }, []);
 
+  const [logo, setLogo] = useState(readLogo);
+  const applyLogo = useCallback((key) => {
+    setLogo(knownLogo(key));
+    try {
+      localStorage.setItem(LOGO_KEY, knownLogo(key));
+    } catch {
+      /* private mode */
+    }
+  }, []);
+
   useEffect(() => {
     let alive = true;
     const refresh = () =>
-      api.get('/meta/features').then((r) => alive && apply(r.data.features)).catch(() => {});
+      api.get('/meta/features').then((r) => {
+        if (!alive) return;
+        apply(r.data.features);
+        applyLogo(r.data.logo);
+      }).catch(() => {});
     refresh();
     const onVisible = () => document.visibilityState === 'visible' && refresh();
     document.addEventListener('visibilitychange', onVisible);
@@ -47,9 +71,12 @@ export function FeaturesProvider({ children }) {
       alive = false;
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [apply]);
+  }, [apply, applyLogo]);
 
-  const value = useMemo(() => ({ features, on: (k) => features[k] !== false, apply }), [features, apply]);
+  const value = useMemo(
+    () => ({ features, on: (k) => features[k] !== false, apply, logo, applyLogo }),
+    [features, apply, logo, applyLogo]
+  );
   return <FeaturesContext.Provider value={value}>{children}</FeaturesContext.Provider>;
 }
 

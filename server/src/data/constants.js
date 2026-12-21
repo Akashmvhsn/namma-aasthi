@@ -2,16 +2,30 @@ export const LISTING_TYPES = ['sale', 'rent', 'lease'];
 
 // Categories people can post today. Older listings may still use a retired category, so the database
 // and search keep accepting ALL_CATEGORIES; new and edited ads must use CATEGORIES.
-export const CATEGORIES = ['apartment', 'house', 'villa', 'plot', 'agricultural'];
-export const RETIRED_CATEGORIES = ['farmhouse', 'commercial', 'pg'];
+export const CATEGORIES = ['apartment', 'house', 'commercial', 'plot', 'agricultural'];
+export const RETIRED_CATEGORIES = ['villa', 'farmhouse', 'pg'];
 export const ALL_CATEGORIES = [...CATEGORIES, ...RETIRED_CATEGORIES];
-export const BHK_REQUIRED_CATEGORIES = ['apartment', 'house', 'villa'];
+
+// 'house' is "Independent House / Villa". Villas used to be separate: those ads keep 'villa' in the database
+// and count as 'house' in search, totals and similar ads. They become 'house' when their owner edits them.
+const MERGED_CATEGORIES = { villa: 'house' };
+export const canonicalCategory = (c) => MERGED_CATEGORIES[c] || c;
+/** Every stored value that means the same as `c`: 'house' → ['house', 'villa'] */
+export const storedCategories = (c) => ALL_CATEGORIES.filter((x) => canonicalCategory(x) === canonicalCategory(c));
+/** Rows of a $group by category ([{ _id, count }]), merged categories added together, largest first */
+export const mergeCategoryCounts = (rows) => {
+  const total = {};
+  for (const { _id, count } of rows) total[canonicalCategory(_id)] = (total[canonicalCategory(_id)] || 0) + count;
+  return Object.entries(total).map(([_id, count]) => ({ _id, count })).sort((a, b) => b.count - a.count);
+};
+
+export const BHK_REQUIRED_CATEGORIES = ['apartment', 'house'];
 export const BHK_OPTIONAL_CATEGORIES = ['farmhouse'];
 export const LAND_CATEGORIES = ['plot', 'agricultural']; // no building age / furnishing
 export const FARM_CATEGORIES = ['agricultural', 'farmhouse'];
 
 export const BHK_TYPES = ['1rk', '1bhk', '2bhk', '3bhk', '4bhk', '5bhk+'];
-// How many floors a home has (flats, houses and villas): single floor, duplex or triplex
+// How many floors a home has (flats and houses / villas): single floor, duplex or triplex
 export const LEVELS = ['single', 'duplex', 'triplex'];
 
 // Conversion factor of each unit to square feet.

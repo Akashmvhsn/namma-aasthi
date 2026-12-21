@@ -11,14 +11,16 @@ The theme uses the yellow–red Kannada flag colours, with Kannada labels and ro
 | **Login required for** | Posting ads, chat, seeing the seller's phone number, favourites |
 | **Sign-up** | **User** or **Agent** account, name + **mobile number (mandatory)** + email (optional) + password |
 | **Ad limit** | A user account can have **3 available ads** at a time. Sold and deleted ads don't count, hidden ones do. For a 4th, the site offers to switch to an agent account, which has no limit. Change the number with `USER_POST_LIMIT` in both `constants.js` files |
-| **Hot areas & pincode** | 133 popular areas in 12 groups of cities, each with its pincode. Posting: tap an area and the district, taluk, locality and pincode are filled in (pincode is mandatory). Searching: by hot area, by pincode, or by district and taluk |
+| **Hot areas & pincode** | 133 popular areas in 12 groups of cities, each with its pincode. Posting: tap an area and the district, taluk, locality and pincode are filled in (pincode is mandatory). Searching: by hot area, by pincode, or by district and taluk. With **Search by pincode** switched off in Admin → Features, people choose a district first and then one of its hot areas; ads still have a pincode |
 | **Admin's own ads** | Ads posted by an admin show the phone number only; in-app chat is off and nothing says who posted them |
 | **EMI calculator** | On every sale ad: monthly reducing balance, loan capped by RBI's loan-to-value limits (90% up to ₹30 lakh, 80% up to ₹75 lakh, 75% above), year-by-year table. Example rates and loan periods are at the top of `client/src/utils/emi.js`; review the rates when banks change them |
 | **Sign-in** | **Mobile number OR email** with the same password |
 | **Forgot password** | Login → *Forgot password?* An account with an email gets a 6-digit code by email (SMTP such as Gmail, or Brevo, see 3d), valid 15 minutes. An account without email (or a site without email set up) shows up in **Admin → Users → Asked for a new password**: the admin calls the registered mobile number and presses **Reset code**, and the user enters that code (valid 24 hours). Each code allows 5 wrong tries; a reset signs the account out on every other device |
-| **Admin panel** | Separate login at `/admin/login` and dashboard at `/admin`: overview stats, moderate (hide/unhide/delete) listings, block/unblock/delete users, grant or remove admin. Regular users get "Access denied"; every admin API is checked on the server |
-| **Admin → Features** | On/off switches for what users see: chat, seller phone numbers, favourites, share buttons, posting by users, new sign-ups, agent accounts, videos, EMI calculator, maps, similar properties, home photo slider, hot areas, budget capsules, Kannada quotes and the ಕ → En button. Everything is on until switched off. The API also refuses the actions of a switched-off feature (chat, phone numbers, favourites, posting, sign-ups, agent accounts, videos); admins can still post when posting is off |
-| **Post property** | 5 short cards: type (with BHK and single floor / duplex / triplex for homes) → size, price & optional details → location → photos → title & contact. Homes (flat, house, villa) are priced by the **total only**. For sites and farm land on sale the owner types the **price per sq.ft / acre / gunta…** and the total is worked out (or types the total and the price per unit is worked out). The title is written from the details and can be changed. **Max 10 photos + 1 video** (photos are compressed in the browser), optional map pin, edit, mark sold, hide, delete |
+| **Admin panel** | Separate login at `/admin/login` and dashboard at `/admin`: overview stats, moderate (hide/unhide/delete) listings, block/unblock/delete users. Regular users get "Access denied"; every admin API is checked on the server |
+| **Super admin** | One account with full access to everything. In Admin → *Admins* it adds and removes admins and switches on what each one may do: see the numbers; see, hide or delete ads; see, block or delete users; give password reset codes; switch features; change the logo. Other admins only see the tabs and buttons they were given |
+| **Email on the account** | Profile → *Email*: add, change or remove it with the account's password. It works for login and receives password reset codes |
+| **Admin → Features** | On/off switches for what users see: chat, seller phone numbers, favourites, share buttons, posting by users, new sign-ups, agent accounts, videos, EMI calculator, maps, similar properties, search by pincode, home photo slider, hot areas, budget capsules, Kannada quotes and the ಕ → En button. Everything is on until switched off. The API also refuses the actions of a switched-off feature (chat, phone numbers, favourites, posting, sign-ups, agent accounts, videos, searching by pincode); admins can still post when posting is off. The same page has the **logo** of the navbar, footer and admin panel: the flag with the Gandaberunda, the plain Karnataka flag, or the map of Karnataka in yellow and red |
+| **Post property** | 5 short cards: type (with BHK and single floor / duplex / triplex for homes) → size, price & optional details → location → photos → title & contact. Types: apartment / flat, independent house / villa (one type), commercial space, site / plot, agricultural land. Homes (flat, house / villa) are priced by the **total only**. For sites, farm land and commercial space on sale the owner types the **price per sq.ft / acre / gunta…** and the total is worked out (or types the total and the price per unit is worked out). The title is written from the details and can be changed. **Max 10 photos + 1 video** (photos are compressed in the browser), optional map pin, edit, mark sold, hide, delete |
 | **Storage** | Photos and videos go to **AWS S3** when `S3_BUCKET` is set (recommended, see 3c). Otherwise they're stored in MongoDB **GridFS** in the same Atlas database and streamed from `/api/media/:id` (with range support for video). Each file remembers where it lives, so switching storage never breaks old listings |
 | **Farmers** | Agricultural land and farm houses in **acre / gunta / cent / hectare**, water source, soil, crops, RTC/Pahani, survey no., land conversion status, price per acre |
 | **Filters** | District (all 31) → Taluk (239), **radius around a point** (near me / pick on map / taluk centre), **budget capsules** (under ₹5 / 10 / 20 / 25 / 50 lakh, or monthly amounts for rent; change them in `BUDGETS` in `client/src/data/constants.js`), price range, duplex / triplex, property age, site dimension (30×40…), area range in any unit, BHK (1RK…5+BHK), category, Sale/Rent/Lease, facing |
@@ -46,7 +48,7 @@ MONGO_URI=mongodb+srv://<db_user>:<db_password>@<your-cluster>.mongodb.net/props
 
 ### Create your admin account
 
-Admins can only be created from the command line; there is no public sign-up for admins.
+The first admin is created from the command line; there is no public sign-up for admins.
 
 ```bash
 npm run create-admin -- 9876543210 YourStrongPassword "Your Name"     # by mobile number
@@ -54,7 +56,16 @@ npm run create-admin -- admin@example.com YourStrongPassword "Admin"  # or by em
 npm run create-admin -- 9876543210                                    # promote an existing user
 ```
 
-Then open <http://localhost:5173/admin/login>. The password must be at least 8 characters. From the panel you can make other users admins.
+Then open <http://localhost:5173/admin/login>. The password must be at least 8 characters.
+
+Make your own account the super admin, who adds other admins (Admin → Users → *Make admin*) and chooses what each one may do (Admin → *Admins*):
+
+```bash
+npm run make-super-admin -- 9876543210                  # an account that already exists
+npm run make-super-admin -- 9876543210 you@example.com  # and set its email
+```
+
+This is the only way to become super admin. Admins the super admin hasn't set access for, such as those made with `create-admin`, can do everything except manage admins.
 
 ## 2. Run (development)
 
@@ -169,7 +180,7 @@ On your own computer with no email settings at all, the code is printed in the A
 
 **Updating:** API → push to GitHub (Render redeploys automatically). Website → build again and re-upload (step 6).
 
-**Admin:** the live API uses the same Atlas database, so an admin created locally with `npm run create-admin` works at `<your website>/admin/login`.
+**Admin:** the live API uses the same Atlas database, so an admin created locally with `npm run create-admin` or `npm run make-super-admin` works at `<your website>/admin/login`.
 
 Free-plan behaviour: the API sleeps after 15 minutes without visitors, and the next visit takes about a minute to wake it. Paid plans don't sleep.
 
@@ -181,7 +192,10 @@ Single-server alternative (any Node host serving both API and website): `npm run
 - `/api/admin/login` refuses accounts that aren't admins.
 - Every `/api/admin/*` route runs `protect` + `requireAdmin`, which **re-reads the role from the database on every request**. Removing someone's admin access takes effect immediately, even with an old token.
 - The admin UI is a separate, lazy-loaded bundle with its own layout. Non-admins who open `/admin` see "Access denied".
-- Admins can't demote, block or delete themselves, and the last admin can't be removed.
+- `superAdmin` is set only by `npm run make-super-admin`. Only that account can add or remove admins, change their access, or give an admin a password reset code; no other admin can change, block or delete it.
+- Each admin's `permissions` (`server/src/utils/permissions.js`) are checked on the server for every admin route, so hiding a button isn't the only protection. A change applies to their next request.
+- Changing an account's email needs its password, because reset codes go to that email.
+- Admins can't block or delete themselves, and an admin must lose admin access before being blocked or deleted.
 - Blocking a user logs them out (including live chat), stops sign-in and hides all their ads until they're unblocked. Hidden ads keep the admin's note, which the owner can see.
 
 ## Project structure
@@ -199,7 +213,7 @@ server/src
   services/chatService   send / mark-read + socket emits / force-disconnect
   socket/index.js        JWT-authenticated sockets: messages, typing, presence
   middleware/            auth (protect / optionalAuth / requireAdmin), multer upload (10 images + 1 video), errors
-  scripts/createAdmin.js create or promote an admin
+  scripts/               createAdmin (create or promote an admin), makeSuperAdmin
   seed.js                demo data
 client/src
   pages/                 Home, Properties, PropertyDetail, PostProperty, Chat, Auth, Account, Admin
@@ -215,7 +229,7 @@ client/src
 | POST | `/api/auth/register` `{ name, phone, email?, password, accountType?: user or agent }` | – |
 | POST | `/api/auth/login` `{ identifier: phone or email, password }` | – |
 | POST | `/api/auth/forgot-password` `{ identifier }` → `{ via: email or admin }`, `/api/auth/reset-password` `{ identifier, code, password }` | – |
-| GET/PUT | `/api/auth/me` | ✔ |
+| GET/PUT | `/api/auth/me` (changing `email` or the password needs `currentPassword`) | ✔ |
 | GET | `/api/properties?area&pincode&district&taluk&listingType&category&bhk&levels&minPrice&maxPrice&minAge&maxAge&minArea&maxArea&areaUnit&dimension&facing&lat&lng&radius&q&sort&page` | – |
 | GET | `/api/properties/:id`, `/api/properties/:id/similar` | – |
 | GET | `/api/properties/:id/contact` | ✔ |
@@ -229,7 +243,9 @@ client/src
 | GET | `/api/admin/stats`, `/api/admin/properties`, `/api/admin/users?reset=asked` | admin |
 | POST | `/api/admin/users/:id/reset-code` → a one-time code to read out on a call | admin |
 | GET / PATCH | `/api/admin/features` → the on/off switches (PATCH `{ "chat": false }`) | admin |
-| PATCH / DELETE | `/api/admin/properties/:id` `{ adminHidden, adminNote }`, `/api/admin/users/:id` `{ role, blocked }` | admin |
+| PATCH | `/api/admin/logo` `{ "logo": "emblem" }` (or `flag`, `map`) | admin |
+| PATCH / DELETE | `/api/admin/properties/:id` `{ adminHidden, adminNote }`, `/api/admin/users/:id` `{ blocked }` | admin |
+| PATCH | `/api/admin/users/:id` `{ role, permissions }` | super admin |
 
 Socket events: `message:send` (with ack), `message:new`, `typing`, `conversation:read`, `messages:read`, `presence`, `presence:query`.
 

@@ -13,7 +13,7 @@ import { EmptyState, Loader, Pagination } from '../components/Common.jsx';
 import { bi, useLang } from '../context/LangContext.jsx';
 import { useFeatures } from '../context/FeaturesContext.jsx';
 import {
-  AGE_MAP, AREA_UNIT_MAP, BHK_MAP, CATEGORY_MAP, FACING_MAP, LEVEL_MAP, LISTING_MAP, SORTS,
+  AGE_MAP, AREA_UNIT_MAP, BHK_MAP, CATEGORY_MAP, FACING_MAP, LEVEL_MAP, LISTING_MAP, SORTS, canonicalCategory,
 } from '../data/constants.js';
 import { formatPrice } from '../utils/format.js';
 import { areaLabel } from '../utils/areas.js';
@@ -36,14 +36,14 @@ function toApiParams(f) {
 
 const clean = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== '' && v != null));
 
-function activeChips(f, areas) {
+function activeChips(f, areas, byPincode) {
   const chips = [];
   const csvLabels = (v, map, key = 'en') => v.split(',').map((x) => map[x]?.[key] || map[x]?.label || x).join(', ');
   if (f.q) chips.push({ label: `“${f.q}”`, keys: ['q'] });
   if (f.listingType) chips.push({ label: bi(LISTING_MAP[f.listingType]?.en, LISTING_MAP[f.listingType]?.kn), keys: ['listingType'] });
   areas.forEach((a) => {
     const rest = areas.filter((x) => x !== a).map((x) => x.id).join(',');
-    chips.push({ label: `${a.name} ${a.pincode}`, keys: ['area'], patch: { area: rest } });
+    chips.push({ label: byPincode ? `${a.name} ${a.pincode}` : f.district ? a.name : areaLabel(a), keys: ['area'], patch: { area: rest } });
   });
   if (f.pincode) chips.push({ label: `${bi('Pincode', 'ಪಿನ್ ಕೋಡ್')} ${f.pincode}`, keys: ['pincode'] });
   if (f.district) chips.push({ label: f.district, keys: ['district', 'taluk'] });
@@ -82,13 +82,19 @@ function placeName(f, areas, district) {
 export default function Properties() {
   const [params, setParams] = useSearchParams();
   const key = params.toString();
-  const filters = useMemo(() => Object.fromEntries(new URLSearchParams(key).entries()), [key]);
+  const { on } = useFeatures();
+  const byPincode = on('pincodeSearch');
+  const filters = useMemo(() => {
+    const f = Object.fromEntries(new URLSearchParams(key).entries());
+    if (f.category) f.category = [...new Set(f.category.split(',').map(canonicalCategory))].join(','); // links from when villas were separate
+    if (!byPincode) delete f.pincode;
+    return f;
+  }, [key, byPincode]);
   const { getDistrict, hotAreas } = useLocations();
   useLang();
   const [data, setData] = useState({ items: [], total: 0, pages: 0, page: 1 });
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState('grid');
-  const { on } = useFeatures();
   const mapView = view === 'map' && on('map');
   const [drawer, setDrawer] = useState(false);
 
@@ -110,16 +116,13 @@ export default function Properties() {
     return () => { document.body.style.overflow = ''; };
   }, [drawer]);
 
-  const update = (patch) => {
-    setParams(clean({ ...filters, ...patch, page: patch.page ?? '' }));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  const update = (patch) => setParams(clean({ ...filters, ...patch, page: patch.page ?? '' }));
   const applyFilters = (f) => setParams(clean({ q: filters.q, sort: filters.sort, ...f }));
   const removeKeys = (keys) => update(Object.fromEntries(keys.map((k) => [k, ''])));
 
   const areaIds = (filters.area || '').split(',');
   const areas = hotAreas.filter((a) => areaIds.includes(a.id));
-  const chips = activeChips(filters, areas);
+  const chips = activeChips(filters, areas, byPincode);
   const district = getDistrict(filters.district);
   const hasGeo = filters.lat && filters.lng;
   const centre = hasGeo ? { lat: Number(filters.lat), lng: Number(filters.lng) } : null;
@@ -185,7 +188,7 @@ export default function Properties() {
           <Loader />
         ) : data.items.length === 0 ? (
           <EmptyState icon="🔍" title="No properties match your filters" kn="ಯಾವುದೇ ಆಸ್ತಿ ಸಿಕ್ಕಿಲ್ಲ — ಫಿಲ್ಟರ್ ಬದಲಿಸಿ ನೋಡಿ">
-            <p className="muted">Try a nearby area or pincode, a bigger radius or a wider price range.</p>
+            <p className="muted">Try a nearby area{byPincode ? ' or pincode' : ''}, a bigger radius or a wider price range.</p>
             <button type="button" className="btn btn-outline" onClick={() => setParams({})}>Clear filters</button>
           </EmptyState>
         ) : mapView ? (

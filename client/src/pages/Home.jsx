@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useLang } from '../context/LangContext.jsx';
 import { useCanPost, useFeatures } from '../context/FeaturesContext.jsx';
 import { useLocations } from '../hooks/useLocations.js';
+import { PHONE, useMediaQuery } from '../hooks/useMediaQuery.js';
 import { getCurrentPosition } from '../utils/geo.js';
 import { areaLabel, areaQuery } from '../utils/areas.js';
 import { CATEGORIES, LISTING_TYPES } from '../data/constants.js';
@@ -58,6 +59,7 @@ export default function Home() {
   const { isEn, bi, tr } = useLang();
   const { on } = useFeatures();
   const canPost = useCanPost();
+  const phone = useMediaQuery(PHONE);
   const perks = [on('favourites') && 'save favourites', on('chat') && 'chat with owners', canPost && 'post your property'].filter(Boolean);
   const guestPitch = perks.length
     ? `Login to ${perks.length > 1 ? `${perks.slice(0, -1).join(', ')} and ${perks.at(-1)}` : perks[0]}.`
@@ -65,7 +67,8 @@ export default function Home() {
   const { districts, hotCities, hotAreas } = useLocations();
   const [tab, setTab] = useState('sale');
   const [district, setDistrict] = useState('');
-  const [areaText, setAreaText] = useState('');
+  const [areaText, setAreaText] = useState(''); // pincode search on: the box takes an area's name or a pincode
+  const [areaId, setAreaId] = useState(''); // pincode search off: one of the chosen district's hot areas
   const [latest, setLatest] = useState(null);
   const [farms, setFarms] = useState([]);
   const [stats, setStats] = useState({ total: 0, byCategory: {} });
@@ -73,15 +76,24 @@ export default function Home() {
 
   useEffect(() => {
     api.get('/properties', { params: { limit: 10 } }).then((r) => setLatest(r.data.items)).catch(() => setLatest([]));
-    api.get('/properties', { params: { limit: 4, category: 'agricultural', listingType: 'sale' } }).then((r) => setFarms(r.data.items)).catch(() => {});
     api.get('/meta/stats').then((r) => setStats(r.data)).catch(() => {});
   }, []);
 
+  // farm ads below the farmers' banner: larger screens only
+  useEffect(() => {
+    if (phone) return;
+    api.get('/properties', { params: { limit: 4, category: 'agricultural', listingType: 'sale' } }).then((r) => setFarms(r.data.items)).catch(() => {});
+  }, [phone]);
+
+  const byPincode = on('pincodeSearch');
+  const districtAreas = on('hotAreas') ? hotAreas.filter((a) => a.district === district) : [];
+
   const search = (e) => {
     e.preventDefault();
-    const typed = areaQuery(areaText, hotAreas, district);
+    const typed = byPincode ? areaQuery(areaText, hotAreas, district) : {};
     const p = new URLSearchParams({ listingType: tab, ...typed });
-    if (district && !typed.area && !typed.pincode) p.set('district', district); // an area or pincode already says where
+    if (district && !typed.area && !typed.pincode) p.set('district', district); // a typed area or pincode already says where
+    if (!byPincode && areaId) p.set('area', areaId);
     navigate(`/properties?${p}`);
   };
 
@@ -101,6 +113,133 @@ export default function Home() {
   };
 
   const favCount = user?.favorites?.length || 0;
+
+  // The sections, put in a different order on phones (below)
+  const recommendations = (
+    <div className="recs-main">
+      <div className="section-head">
+        <div>
+          <h2>Fresh recommendations <small className="kn">ಹೊಸ ಜಾಹೀರಾತುಗಳು</small></h2>
+          <p className="section-sub">The newest ads from across Karnataka</p>
+        </div>
+        <Link to="/properties" className="link-more">View all <FaArrowRight /></Link>
+      </div>
+      {latest === null ? (
+        <Loader />
+      ) : latest.length ? (
+        <CardRow items={latest} />
+      ) : (
+        <EmptyState title="No properties yet — be the first to post!" kn="ಮೊದಲ ಜಾಹೀರಾತು ನಿಮ್ಮದಾಗಲಿ!">
+          {canPost && <Link to="/post" className="btn btn-primary">Post property</Link>}
+        </EmptyState>
+      )}
+    </div>
+  );
+
+  const userCard = (
+    <div className="side-card side-user">
+      {user ? (
+        <>
+          <div className="side-user-head">
+            <Avatar user={user} size={44} />
+            <div>
+              <strong>{tr('Hello', 'ನಮಸ್ಕಾರ')}, {user.name.split(' ')[0]}!</strong>
+              <span className="muted small">Your shortcuts</span>
+            </div>
+          </div>
+          <div className="side-links">
+            <Link to="/my-ads"><FaListUl /> My ads</Link>
+            {on('favourites') && <Link to="/favorites"><FaHeart /> Favourites {favCount > 0 && <em>{favCount}</em>}</Link>}
+            {on('chat') && <Link to="/chat"><FaComments /> Messages</Link>}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="side-user-head">
+            <span className="side-guest-icon" aria-hidden="true"><FaUserCircle /></span>
+            <div>
+              <strong>Guest user</strong>
+              <span className="muted small">{bi('Welcome', 'ಸುಸ್ವಾಗತ')}</span>
+            </div>
+          </div>
+          <p className="small muted">{guestPitch}</p>
+          <Link to="/login" className="btn btn-primary btn-block">{on('registration') ? 'Login / Register' : 'Login'}</Link>
+        </>
+      )}
+    </div>
+  );
+
+  const postCard = canPost && (
+    <div className="side-card side-promo">
+      <KarnatakaFlag width={34} />
+      <h3>Sell or rent faster at the right price!</h3>
+      <p className="kn">ನಿಮ್ಮ ಆಸ್ತಿಯನ್ನು ಉಚಿತವಾಗಿ ಸೇರಿಸಿ</p>
+      <Link to="/post" className="btn btn-primary btn-block">Post property, it’s FREE</Link>
+    </div>
+  );
+
+  const hotSection = hotCities.length > 0 && on('hotAreas') && (
+    <section className="container section">
+      <div className="section-head">
+        <div>
+          <h2>Hot cities &amp; areas <small className="kn">ಜನಪ್ರಿಯ ಪ್ರದೇಶಗಳು</small></h2>
+          <p className="section-sub">Tap a city to see its areas</p>
+        </div>
+      </div>
+      <HotAreas onPick={(a) => navigate(`/properties?area=${a.id}`)} />
+    </section>
+  );
+
+  const categorySection = (
+    <section className="container section">
+      <div className="section-head">
+        <h2>Apartments, sites, farm land &amp; more <small className="kn">ವರ್ಗದ ಪ್ರಕಾರ ಹುಡುಕಿ</small></h2>
+      </div>
+      <div className="cat-grid">
+        {CATEGORIES.map(({ value, en, kn, icon: Icon }) => (
+          <Link key={value} to={`/properties?category=${value}`} className={`cat-card cat-${value}`}>
+            <span className="cat-icon"><Icon /></span>
+            <span className="cat-text">
+              <strong>{en}</strong>
+              <span className="kn">{kn}</span>
+              {stats.byCategory?.[value] ? <em>{stats.byCategory[value]} ads</em> : null}
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+
+  const farmSection = (
+    <section className="container section">
+      <div className="farmer-band">
+        <div className="farmer-copy">
+          <span className="farmer-icon"><FaTractor /></span>
+          <div>
+            <h2>
+              {tr(
+                'Special for farmers — sell your farm land for free',
+                <span className="kn">ರೈತರಿಗೆ ವಿಶೇಷ — ನಿಮ್ಮ ಕೃಷಿ ಭೂಮಿಯನ್ನು ಉಚಿತವಾಗಿ ಮಾರಾಟ ಮಾಡಿ</span>
+              )}
+            </h2>
+            <p>
+              Farmers can list large agricultural land in <b>acres, guntas, cents or hectares</b> with water source,
+              soil type, crops, RTC / Pahani and survey number — and talk to buyers directly.
+            </p>
+          </div>
+        </div>
+        <div className="farmer-actions">
+          {canPost && <Link to="/post?category=agricultural" className="btn btn-yellow btn-lg"><span>Post farm land<span className="kn kn-sep">ಭೂಮಿ ಸೇರಿಸಿ</span></span></Link>}
+          <Link to="/properties?category=agricultural" className="btn btn-light">Browse farm land <FaArrowRight /></Link>
+        </div>
+      </div>
+      {/* {!phone && farms.length > 0 && (
+        <div className="grid-cards" style={{ marginTop: 20 }}>
+          {farms.map((p, i) => <PropertyCard key={p._id} property={p} tone={i + 2} />)}
+        </div>
+      )} */}
+    </section>
+  );
 
   return (
     <div className="home">
@@ -155,23 +294,34 @@ export default function Home() {
               )}
             </div>
             <div className="search-row">
-              <label className="search-area">
-                <span>Hot area or pincode <small className="kn">ಪ್ರದೇಶ / ಪಿನ್ ಕೋಡ್</small></span>
-                <input
-                  className="input" value={areaText} onChange={(e) => setAreaText(e.target.value)} list="hot-area-list"
-                  placeholder="e.g. Whitefield or 560066" autoComplete="off" enterKeyHint="search"
-                />
-                <datalist id="hot-area-list">
-                  {hotAreas.map((a) => <option key={a.id} value={areaLabel(a)}>{`${a.pincode} · ${a.kn}`}</option>)}
-                </datalist>
-              </label>
+              {byPincode && (
+                <label className="search-area">
+                  <span>Hot area or pincode <small className="kn">ಪ್ರದೇಶ / ಪಿನ್ ಕೋಡ್</small></span>
+                  <input
+                    className="input" value={areaText} onChange={(e) => setAreaText(e.target.value)} list="hot-area-list"
+                    placeholder="e.g. Whitefield or 560066" autoComplete="off" enterKeyHint="search"
+                  />
+                  <datalist id="hot-area-list">
+                    {hotAreas.map((a) => <option key={a.id} value={areaLabel(a)}>{`${a.pincode} · ${a.kn}`}</option>)}
+                  </datalist>
+                </label>
+              )}
               <label className="search-district">
                 <span>District <small className="kn">ಜಿಲ್ಲೆ</small></span>
-                <select className="input" value={district} onChange={(e) => setDistrict(e.target.value)}>
+                <select className="input" value={district} onChange={(e) => { setDistrict(e.target.value); setAreaId(''); }}>
                   <option value="">All districts</option>
                   {districts.map((x) => <option key={x.name} value={x.name}>{bi(x.name, x.kn)}</option>)}
                 </select>
               </label>
+              {!byPincode && districtAreas.length > 0 && (
+                <label className="search-area">
+                  <span>Hot area <small className="kn">ಜನಪ್ರಿಯ ಪ್ರದೇಶ</small></span>
+                  <select className="input" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+                    <option value="">{bi(`All of ${district}`, 'ಎಲ್ಲಾ ಪ್ರದೇಶಗಳು')}</option>
+                    {districtAreas.map((a) => <option key={a.id} value={a.id}>{bi(a.name, a.kn)}</option>)}
+                  </select>
+                </label>
+              )}
               <div className="search-actions">
                 <button type="button" className="btn btn-outline" onClick={nearMe} disabled={locating}>
                   <FaCrosshairs /> {locating ? 'Locating…' : bi('Near me', 'ನನ್ನ ಹತ್ತಿರ')}
@@ -188,127 +338,29 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="container section home-recs">
-        <div className="recs-main">
-          <div className="section-head">
-            <div>
-              <h2>Fresh recommendations <small className="kn">ಹೊಸ ಜಾಹೀರಾತುಗಳು</small></h2>
-              <p className="section-sub">The newest ads from across Karnataka</p>
-            </div>
-            <Link to="/properties" className="link-more">View all <FaArrowRight /></Link>
-          </div>
-          {latest === null ? (
-            <Loader />
-          ) : latest.length ? (
-            <CardRow items={latest} />
-          ) : (
-            <EmptyState title="No properties yet — be the first to post!" kn="ಮೊದಲ ಜಾಹೀರಾತು ನಿಮ್ಮದಾಗಲಿ!">
-              {canPost && <Link to="/post" className="btn btn-primary">Post property</Link>}
-            </EmptyState>
-          )}
-        </div>
-
-        <aside className="recs-side">
-          <div className="side-card side-user">
-            {user ? (
-              <>
-                <div className="side-user-head">
-                  <Avatar user={user} size={44} />
-                  <div>
-                    <strong>{tr('Hello', 'ನಮಸ್ಕಾರ')}, {user.name.split(' ')[0]}!</strong>
-                    <span className="muted small">Your shortcuts</span>
-                  </div>
-                </div>
-                <div className="side-links">
-                  <Link to="/my-ads"><FaListUl /> My ads</Link>
-                  {on('favourites') && <Link to="/favorites"><FaHeart /> Favourites {favCount > 0 && <em>{favCount}</em>}</Link>}
-                  {on('chat') && <Link to="/chat"><FaComments /> Messages</Link>}
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="side-user-head">
-                  <span className="side-guest-icon" aria-hidden="true"><FaUserCircle /></span>
-                  <div>
-                    <strong>Guest user</strong>
-                    <span className="muted small">{bi('Welcome', 'ಸುಸ್ವಾಗತ')}</span>
-                  </div>
-                </div>
-                <p className="small muted">{guestPitch}</p>
-                <Link to="/login" className="btn btn-primary btn-block">{on('registration') ? 'Login / Register' : 'Login'}</Link>
-              </>
-            )}
-          </div>
-
-          {canPost && (
-            <div className="side-card side-promo">
-              <KarnatakaFlag width={34} />
-              <h3>Sell or rent faster at the right price!</h3>
-              <p className="kn">ನಿಮ್ಮ ಆಸ್ತಿಯನ್ನು ಉಚಿತವಾಗಿ ಸೇರಿಸಿ</p>
-              <Link to="/post" className="btn btn-primary btn-block">Post property, it’s FREE</Link>
-            </div>
-          )}
-        </aside>
-      </section>
-
-      {hotCities.length > 0 && on('hotAreas') && (
-        <section className="container section">
-          <div className="section-head">
-            <div>
-              <h2>Hot cities &amp; areas <small className="kn">ಜನಪ್ರಿಯ ಪ್ರದೇಶಗಳು</small></h2>
-              <p className="section-sub">Tap an area to see its properties</p>
-            </div>
-          </div>
-          <HotAreas onPick={(a) => navigate(`/properties?area=${a.id}`)} />
-        </section>
+      {phone ? (
+        <>
+          {categorySection}
+          <section className="container section">{recommendations}</section>
+          {hotSection}
+          {postCard && <section className="container section">{postCard}</section>}
+          {farmSection}
+          {/* <section className="container section">{userCard}</section> */}
+        </>
+      ) : (
+        <>
+          <section className="container section home-recs">
+            {recommendations}
+            <aside className="recs-side">
+              {/* {userCard} */}
+              {postCard}
+            </aside>
+          </section>
+          {hotSection}
+          {categorySection}
+          {farmSection}
+        </>
       )}
-
-      <section className="container section">
-        <div className="section-head">
-          <h2>Apartments, sites, farm land &amp; more <small className="kn">ವರ್ಗದ ಪ್ರಕಾರ ಹುಡುಕಿ</small></h2>
-        </div>
-        <div className="cat-grid">
-          {CATEGORIES.map(({ value, en, kn, icon: Icon }) => (
-            <Link key={value} to={`/properties?category=${value}`} className={`cat-card cat-${value}`}>
-              <span className="cat-icon"><Icon /></span>
-              <span className="cat-text">
-                <strong>{en}</strong>
-                <span className="kn">{kn}</span>
-                {stats.byCategory?.[value] ? <em>{stats.byCategory[value]} ads</em> : null}
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section className="container section">
-        <div className="farmer-band">
-          <div className="farmer-copy">
-            <span className="farmer-icon"><FaTractor /></span>
-            <div>
-              <h2>
-                {tr(
-                  'Special for farmers — sell your farm land for free',
-                  <span className="kn">ರೈತರಿಗೆ ವಿಶೇಷ — ನಿಮ್ಮ ಕೃಷಿ ಭೂಮಿಯನ್ನು ಉಚಿತವಾಗಿ ಮಾರಾಟ ಮಾಡಿ</span>
-                )}
-              </h2>
-              <p>
-                Farmers can list large agricultural land in <b>acres, guntas, cents or hectares</b> with water source,
-                soil type, crops, RTC / Pahani and survey number — and talk to buyers directly.
-              </p>
-            </div>
-          </div>
-          <div className="farmer-actions">
-            {canPost && <Link to="/post?category=agricultural" className="btn btn-yellow btn-lg"><span>Post farm land<span className="kn kn-sep">ಭೂಮಿ ಸೇರಿಸಿ</span></span></Link>}
-            <Link to="/properties?category=agricultural" className="btn btn-light">Browse farm land <FaArrowRight /></Link>
-          </div>
-        </div>
-        {farms.length > 0 && (
-          <div className="grid-cards" style={{ marginTop: 20 }}>
-            {farms.map((p, i) => <PropertyCard key={p._id} property={p} tone={i + 2} />)}
-          </div>
-        )}
-      </section>
 
       {on('quotes') && (
         <section className="quote-strip-wrap">

@@ -6,14 +6,19 @@ import Message from '../models/Message.js';
 import { ApiError, asyncHandler, escapeRegex } from '../utils/http.js';
 import { removeUploadedFiles, mediaStore, s3Usage } from '../utils/files.js';
 import { disconnectUser } from '../services/chatService.js';
-import { STATUSES } from '../data/constants.js';
+import { STATUSES, mergeCategoryCounts } from '../data/constants.js';
 import { ADMIN_CODE_HOURS, issueCode } from '../services/passwordReset.js';
 import { getFeatureSettings, updateFeatures } from '../services/features.js';
+import { setLogo } from '../services/logo.js';
+import { parsePermissions, permissionsOf } from '../utils/permissions.js';
 
 const page = (q, max = 50) => {
   const limit = Math.min(Math.max(parseInt(q.limit, 10) || 20, 1), max);
   const p = Math.max(parseInt(q.page, 10) || 1, 1);
   return { limit, page: p, skip: (p - 1) * limit };
+};
+const superOnly = (req, message) => {
+  if (!req.user.superAdmin) throw new ApiError(403, message, undefined, 'NO_ACCESS');
 };
 const oid = (id, what = 'Item') => {
   if (!mongoose.isValidObjectId(id)) throw new ApiError(404, `${what} not found`);
@@ -37,7 +42,7 @@ export const stats = asyncHandler(async (_req, res) => {
     Property.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
     Property.countDocuments({ $or: [{ adminHidden: true }, { ownerBlocked: true }] }),
     Property.countDocuments({ createdAt: { $gte: weekAgo } }),
-    Property.aggregate([{ $match: { status: 'active' } }, { $group: { _id: '$category', count: { $sum: 1 } } }, { $sort: { count: -1 } }]),
+    Property.aggregate([{ $match: { status: 'active' } }, { $group: { _id: '$category', count: { $sum: 1 } } }]),
     Property.aggregate([{ $match: { status: 'active' } }, { $group: { _id: '$location.district', count: { $sum: 1 } } }, { $sort: { count: -1 } }, { $limit: 10 }]),
     Property.aggregate([{ $match: { status: 'active' } }, { $group: { _id: '$listingType', count: { $sum: 1 } } }]),
     Conversation.countDocuments(),
@@ -75,7 +80,7 @@ export const stats = asyncHandler(async (_req, res) => {
       newThisWeek: newListings,
     },
     chat: { conversations, messages, messagesThisWeek: messagesWeek },
-    byCategory: toList(byCategory),
+    byCategory: toList(mergeCategoryCounts(byCategory)),
     byDistrict: toList(byDistrict),
     byListingType: toList(byListingType),
   });
@@ -161,6 +166,7 @@ export const listUsers = asyncHandler(async (req, res) => {
   const byOwner = Object.fromEntries(counts.map((c) => [String(c._id), c]));
   const items = users.map(({ reset, ...u }) => ({
     ...u,
+    permissions: u.role === 'admin' ? permissionsOf(u) : undefined,
     // a code an admin gave on a call that hasn't been used yet
     resetCodeUntil: reset?.via === 'admin' && reset.expires > new Date() ? reset.expires : undefined,
     listings: byOwner[String(u._id)]?.total || 0,
@@ -169,21 +175,30 @@ export const listUsers = asyncHandler(async (req, res) => {
   res.json({ items, total, page: p, pages: Math.ceil(total / limit) });
 });
 
-/** PATCH /api/admin/users/:id { role?, blocked?, blockedReason? } */
+/**
+ * PATCH /api/admin/users/:id { role?, permissions?, blocked?, blockedReason? }
+ * Role and permissions are the super admin's to change. role 'admin' needs permissions: what they may do.
+ */
 export const updateUser = asyncHandler(async (req, res) => {
   const id = oid(req.params.id, 'User');
   const user = await User.findById(id);
   if (!user) throw new ApiError(404, 'User not found');
   const self = user._id.equals(req.user._id);
-  const { role, blocked, blockedReason } = req.body;
+  const { role, permissions, blocked, blockedReason } = req.body;
 
-  if (role !== undefined) {
-    if (!['user', 'admin'].includes(role)) throw new ApiError(400, 'Invalid role');
-    if (self && role !== 'admin') throw new ApiError(400, 'You cannot remove your own admin access');
-    if (user.role === 'admin' && role === 'user' && (await User.countDocuments({ role: 'admin' })) <= 1) {
-      throw new ApiError(400, 'At least one admin must remain');
+  if (role !== undefined || permissions !== undefined) {
+    superOnly(req, 'Only the super admin can add or remove admins and change their access');
+    if (role !== undefined && !['user', 'admin'].includes(role)) throw new ApiError(400, 'Invalid role');
+    if (user.superAdmin) throw new ApiError(400, 'The super admin always has full access');
+    const becomes = role ?? user.role;
+    if (becomes === 'admin') {
+      if (user.blocked) throw new ApiError(400, 'Unblock this account first');
+      user.permissions = parsePermissions(permissions);
+    } else {
+      if (permissions !== undefined) throw new ApiError(400, 'Only admins have access settings');
+      user.permissions = undefined;
     }
-    user.role = role;
+    user.role = becomes;
   }
 
   if (blocked !== undefined) {
@@ -202,8 +217,9 @@ export const updateUser = asyncHandler(async (req, res) => {
 
 /**
  * POST /api/admin/users/:id/reset-code → { code, expires }
- * For users (and other admins) who forgot their password and have no email: call their registered mobile,
- * check it's them, and read out this one-time code. They enter it at Login → Forgot password.
+ * For users who forgot their password and have no email: call their registered mobile, check it's them, and
+ * read out this one-time code. They enter it at Login → Forgot password. Only the super admin can do this for
+ * another admin.
  */
 export const resetCode = asyncHandler(async (req, res) => {
   const id = oid(req.params.id, 'User');
@@ -212,6 +228,8 @@ export const resetCode = asyncHandler(async (req, res) => {
   // A signed-in admin changes their own password in their profile (that needs the current password,
   // so a borrowed session can't be used to take the account over).
   if (user._id.equals(req.user._id)) throw new ApiError(400, "That's your own account: change your password in your profile instead");
+  // whoever has the code can sign in as that admin
+  if (user.role === 'admin') superOnly(req, 'Only the super admin can give an admin a reset code');
   if (user.blocked) throw new ApiError(400, 'Unblock this account first');
   const code = issueCode(user, 'admin');
   await user.save();
@@ -244,4 +262,9 @@ export const featureSettings = asyncHandler(async (_req, res) => {
 /** PATCH /api/admin/features { chat: false, … } */
 export const changeFeatures = asyncHandler(async (req, res) => {
   res.json(await updateFeatures(req.body, req.user._id));
+});
+
+/** PATCH /api/admin/logo { logo: 'emblem' | 'flag' | 'map' } */
+export const changeLogo = asyncHandler(async (req, res) => {
+  res.json({ logo: await setLogo(req.body?.logo, req.user._id) });
 });

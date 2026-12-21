@@ -6,14 +6,15 @@ import { ApiError } from '../utils/http.js';
  * admin turns it off. The website hides what is off; the API also refuses the actions below, so a hidden
  * feature can't be used by calling the API directly:
  *   chat (new chats and messages), phone (seller numbers), favourites, posting (new ads by non-admins),
- *   registration (new accounts), agents (new agent accounts), videos (uploading ad videos).
+ *   registration (new accounts), agents (new agent accounts), videos (uploading ad videos),
+ *   pincodeSearch (finding ads by pincode; ads still have one).
  * The rest only change what the website shows.
  */
 export const FEATURE_KEYS = [
   'chat', 'phone', 'favourites', 'share',
   'registration', 'agents', 'posting', 'videos',
   'emi', 'map', 'similar',
-  'heroSlider', 'hotAreas', 'budgetChips', 'quotes', 'langToggle',
+  'pincodeSearch', 'heroSlider', 'hotAreas', 'budgetChips', 'quotes', 'langToggle',
 ];
 
 const ID = 'features';

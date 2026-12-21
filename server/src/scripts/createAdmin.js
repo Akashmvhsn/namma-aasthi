@@ -8,7 +8,9 @@
  *   npm run create-admin -- 9876543210 MyStrongPass "Akash"
  *   npm run create-admin -- admin@example.com MyStrongPass "Site Admin"
  *
- * This is the ONLY way to get admin access — there is no public API for it.
+ * The super admin can also make admins on the website (Admin → Users → Make admin) and decides what each one
+ * may do (Admin → Admins). An admin made here can do everything except manage other admins until then.
+ * To make the super admin: npm run make-super-admin
  */
 import 'dotenv/config';
 import mongoose from 'mongoose';

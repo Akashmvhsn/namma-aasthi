@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { ACCOUNT_TYPES } from '../data/constants.js';
+import { permissionsOf } from '../utils/permissions.js';
 
 // A forgot-password code, stored hashed (see services/passwordReset.js)
 const resetSchema = new mongoose.Schema(
@@ -22,8 +23,12 @@ const userSchema = new mongoose.Schema(
     accountType: { type: String, enum: ACCOUNT_TYPES, default: 'user' },
     favorites: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Property' }],
     lastSeen: { type: Date },
-    // Admins are created only via `npm run create-admin` — never through the public API.
+    // Admins are made by the super admin (Admin → Users) or with `npm run create-admin`.
     role: { type: String, enum: ['user', 'admin'], default: 'user', index: true },
+    // Full access, and decides what the other admins may do. Set only with `npm run make-super-admin`.
+    superAdmin: { type: Boolean },
+    // What an admin may do (see utils/permissions.js); missing = everything except managing admins
+    permissions: { type: [String], default: undefined },
     blocked: { type: Boolean, default: false },
     blockedReason: { type: String, maxlength: 300 },
     // Set when the password is reset. Logins from before then stop working, which signs out other devices.
@@ -53,6 +58,8 @@ userSchema.set('toJSON', {
     delete ret.password;
     delete ret.reset;
     delete ret.__v;
+    if (ret.role === 'admin') ret.permissions = permissionsOf(ret);
+    else delete ret.permissions;
     return ret;
   },
 });

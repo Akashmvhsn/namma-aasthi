@@ -19,7 +19,7 @@ import { PINCODE_RX } from '../utils/areas.js';
 import {
   AMENITIES, AREA_UNITS, AREA_UNIT_MAP, BHK_ALLOWED, BHK_MAP, BHK_REQUIRED, BHK_TYPES, CATEGORIES, CATEGORY_MAP,
   FACING, FARM_CATEGORIES, FURNISHING, LAND_CATEGORIES, LEVELS, LISTING_TYPES, MAX_IMAGES, MIN_IMAGES,
-  MAX_IMAGE_MB, MAX_VIDEO_MB, SOIL_TYPES, USER_POST_LIMIT, WATER_SOURCES,
+  MAX_IMAGE_MB, MAX_VIDEO_MB, SOIL_TYPES, USER_POST_LIMIT, WATER_SOURCES, canonicalCategory,
 } from '../data/constants.js';
 
 const KN_DIGITS = '೦೧೨೩೪೫೬೭೮೯';
@@ -73,7 +73,7 @@ const roundRate = (v) => (v >= 100 ? Math.round(v) : Math.round(v * 100) / 100);
 
 const fromProperty = (p) => ({
   listingType: p.listingType,
-  category: p.category,
+  category: canonicalCategory(p.category),
   bhk: p.bhk || '',
   levels: p.levels || '',
   title: p.title,
@@ -118,10 +118,11 @@ function areaFromDims(f) {
   return String(Math.round(value * 100) / 100);
 }
 
-/** Sites and farm land are sold by the sq.ft / gunta / acre; homes (flat, house, villa) only have a total price. */
-const pricedByUnit = (f) => f.listingType === 'sale' && (LAND_CATEGORIES.includes(f.category) || FARM_CATEGORIES.includes(f.category));
+/** Sites, farm land and commercial space are sold by the sq.ft / gunta / acre; homes (flat, house / villa) only have a total price. */
+const PRICED_BY_UNIT = [...LAND_CATEGORIES, ...FARM_CATEGORIES, 'commercial'];
+const pricedByUnit = (f) => f.listingType === 'sale' && PRICED_BY_UNIT.includes(f.category);
 
-/** Sale of land: the owner types the price per unit or the total, and the other box follows the area. */
+/** Sold by the unit: the owner types the price per unit or the total, and the other box follows the area. */
 function syncPrice(f) {
   if (!pricedByUnit(f)) return f;
   const area = Number(f.areaValue);
@@ -135,15 +136,15 @@ function syncPrice(f) {
   return rate === f.rate ? f : { ...f, rate };
 }
 
-/** "3 BHK duplex independent house for sale in Kuvempunagar, Mysuru" from what the owner filled in. */
+/** "3 BHK duplex house / villa for sale in Kuvempunagar, Mysuru" from what the owner filled in. */
 function autoTitle(f) {
   if (!f.category) return '';
-  const what = CATEGORY_MAP[f.category].en.split(' / ')[0].toLowerCase();
+  const what = f.category === 'house' ? 'house / villa' : CATEGORY_MAP[f.category].en.split(' / ')[0].toLowerCase();
   const bhk = BHK_ALLOWED.includes(f.category) && f.bhk ? `${BHK_MAP[f.bhk].label} ` : '';
   const levels = f.levels && f.levels !== 'single' ? `${f.levels} ` : '';
   const size = f.category === 'plot' && f.dimLength && f.dimBreadth
     ? `${f.dimLength}x${f.dimBreadth} `
-    : FARM_CATEGORIES.includes(f.category) && Number(f.areaValue) > 0
+    : (FARM_CATEGORIES.includes(f.category) || f.category === 'commercial') && Number(f.areaValue) > 0
       ? `${f.areaValue} ${AREA_UNIT_MAP[f.areaUnit].en.toLowerCase()} `
       : '';
   const locality = f.locality.trim();
@@ -191,8 +192,8 @@ const ChipChoice = ({ options, value, onChange, required }) => (
   </div>
 );
 
-const STATUS_OPTIONS = [
-  { value: 'ready', en: 'Ready to move', kn: 'ವಾಸಕ್ಕೆ ಸಿದ್ಧ' },
+const statusOptions = (category) => [
+  { value: 'ready', en: 'Ready to move', kn: category === 'commercial' ? 'ಬಳಕೆಗೆ ಸಿದ್ಧ' : 'ವಾಸಕ್ಕೆ ಸಿದ್ಧ' },
   { value: 'under_construction', en: 'Under construction', kn: 'ನಿರ್ಮಾಣ ಹಂತದಲ್ಲಿ' },
 ];
 
@@ -207,7 +208,7 @@ export default function PostProperty() {
   const { isEn, bi, tr } = useLang();
   const { districts, getDistrict, hotAreas } = useLocations();
 
-  const [form, setForm] = useState(() => blankForm(user, params.get('category')));
+  const [form, setForm] = useState(() => blankForm(user, canonicalCategory(params.get('category'))));
   const [titleEdited, setTitleEdited] = useState(isEdit); // until the owner types a title, it follows the details
   const [loading, setLoading] = useState(isEdit);
   const [existingImages, setExistingImages] = useState([]);
@@ -509,7 +510,7 @@ export default function PostProperty() {
   const dimsArea = areaFromDims(form);
   const dimsSqft = Number(form.dimLength) * Number(form.dimBreadth);
   const dimsHelp = dimsArea === null
-    ? bi('e.g. 30 × 40 site. Fills in the area for you.', 'ವಿಸ್ತೀರ್ಣ ತಾನಾಗಿ ತುಂಬುತ್ತದೆ')
+    ? bi(`e.g. ${form.category === 'commercial' ? '20 × 30 shop' : '30 × 40 site'}. Fills in the area for you.`, 'ವಿಸ್ತೀರ್ಣ ತಾನಾಗಿ ತುಂಬುತ್ತದೆ')
     : `${form.dimLength} × ${form.dimBreadth} = ${dimsSqft.toLocaleString('en-IN')} sq.ft`
       + (Number(form.areaValue) === Number(dimsArea) ? '' : ` · ${bi('the area above is different', 'ಮೇಲಿನ ವಿಸ್ತೀರ್ಣ ಬೇರೆ ಇದೆ')}`);
   const areaText = `${Number(form.areaValue).toLocaleString('en-IN')} ${unitName}`;
@@ -585,7 +586,7 @@ export default function PostProperty() {
                 </div>
               </Field>
               {hasDims(form) && (
-                <Field label="Site dimensions (feet)" kn="ಉದ್ದ × ಅಗಲ" help={dimsHelp}>
+                <Field label={form.category === 'commercial' ? 'Dimensions (feet)' : 'Site dimensions (feet)'} kn="ಉದ್ದ × ಅಗಲ" help={dimsHelp}>
                   <div className="input-row">
                     <input className="input" type="number" min="0" inputMode="numeric" placeholder="Length" value={form.dimLength} onChange={(e) => onDimsOrUnit('dimLength', e.target.value)} />
                     <span className="muted">×</span>
@@ -634,7 +635,7 @@ export default function PostProperty() {
                 {!isLand && (
                   <>
                     <FieldGroup label="Construction status" kn="ಸ್ಥಿತಿ">
-                      <ChipChoice options={STATUS_OPTIONS} value={form.constructionStatus} onChange={(v) => set('constructionStatus', v)} required />
+                      <ChipChoice options={statusOptions(form.category)} value={form.constructionStatus} onChange={(v) => set('constructionStatus', v)} required />
                     </FieldGroup>
                     <FieldGroup label="Furnishing" kn="ಪೀಠೋಪಕರಣ">
                       <ChipChoice options={FURNISHING} value={form.furnishing} onChange={(v) => set('furnishing', v)} />
@@ -719,8 +720,8 @@ export default function PostProperty() {
           <Step id="location" n={stepNo('location')} title="Location" kn="ಸ್ಥಳ" hint={hintFor('location', bi('Fill in the district, taluk, locality and pincode to continue', 'ಜಿಲ್ಲೆ, ತಾಲ್ಲೂಕು, ಊರು ಮತ್ತು ಪಿನ್ ಕೋಡ್ ತುಂಬಿ'))}>
             {on('hotAreas') && <div className="hot-pick">
               <span className="field-label">Hot cities &amp; areas <small className="kn">ಜನಪ್ರಿಯ ಪ್ರದೇಶಗಳು</small></span>
-              <p className="help">Tap your area and the boxes below fill in, pincode too. Not listed? Fill them in yourself.</p>
-              <HotAreas selected={hotArea ? [hotArea.id] : []} onPick={onHotArea} limit={8} />
+              <p className="help">Tap your city, then your area: the boxes below fill in, pincode too. Not listed? Fill them in yourself.</p>
+              <HotAreas selected={hotArea ? [hotArea.id] : []} onPick={onHotArea} limit={8} pincodes />
             </div>}
             <div className="form-grid">
               <Field label="District" kn="ಜಿಲ್ಲೆ" required>
@@ -740,7 +741,7 @@ export default function PostProperty() {
               </Field>
               <Field
                 label="Pincode" kn="ಪಿನ್ ಕೋಡ್" required
-                help={form.pincode.length === 6 && !PINCODE_RX.test(form.pincode) ? 'Karnataka pincodes start with 56, 57, 58 or 59' : 'Buyers can search by pincode'}
+                help={form.pincode.length === 6 && !PINCODE_RX.test(form.pincode) ? 'Karnataka pincodes start with 56, 57, 58 or 59' : on('pincodeSearch') ? 'Buyers can search by pincode' : ''}
               >
                 <input className="input" value={form.pincode} maxLength={6} inputMode="numeric" placeholder="e.g. 570023" onChange={(e) => set('pincode', e.target.value.replace(/\D/g, ''))} />
               </Field>
