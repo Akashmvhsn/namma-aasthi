@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   FaSearch, FaCrosshairs, FaBullhorn, FaComments, FaHandshake, FaTractor, FaArrowRight, FaChevronLeft, FaChevronRight,
-  FaHeart, FaListUl, FaUserCircle,
+  FaHeart, FaListUl, FaUserCircle, FaFileContract, FaVolumeUp,
 } from 'react-icons/fa';
 import api from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -17,7 +17,7 @@ import { CATEGORIES, LISTING_TYPES } from '../data/constants.js';
 import PropertyCard from '../components/PropertyCard.jsx';
 import HotAreas from '../components/HotAreas.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
-import KarnatakaFlag from '../components/KarnatakaFlag.jsx';
+import { LogoMark } from '../components/SiteLogo.jsx';
 import HeroSlider, { DESKTOP_MIN, heroImage } from '../components/HeroSlider.jsx';
 import { Avatar, EmptyState, Loader } from '../components/Common.jsx';
 
@@ -57,7 +57,7 @@ export default function Home() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { isEn, bi, tr } = useLang();
-  const { on } = useFeatures();
+  const { on, logo } = useFeatures();
   const canPost = useCanPost();
   const phone = useMediaQuery(PHONE);
   const perks = [on('favourites') && 'save favourites', on('chat') && 'chat with owners', canPost && 'post your property'].filter(Boolean);
@@ -171,7 +171,7 @@ export default function Home() {
 
   const postCard = canPost && (
     <div className="side-card side-promo">
-      <KarnatakaFlag width={34} />
+      <LogoMark logo={logo} width={34} />
       <h3>Sell or rent faster at the right price!</h3>
       <p className="kn">ನಿಮ್ಮ ಆಸ್ತಿಯನ್ನು ಉಚಿತವಾಗಿ ಸೇರಿಸಿ</p>
       <Link to="/post" className="btn btn-primary btn-block">Post property, it’s FREE</Link>
@@ -206,6 +206,29 @@ export default function Home() {
             </span>
           </Link>
         ))}
+      </div>
+    </section>
+  );
+
+  // Link to the documents guide (/documents), for each kind of deal
+  const docsSection = on('docGuide') && (
+    <section className="container section">
+      <div className="docs-band">
+        <span className="docs-band-icon" aria-hidden="true"><FaFileContract /></span>
+        <div className="docs-band-copy">
+          <h2>Check the documents before you pay <small className="kn">ಹಣ ಕೊಡುವ ಮೊದಲು ದಾಖಲೆ ಪರಿಶೀಲಿಸಿ</small></h2>
+          <p>
+            Khata, EC, RTC, sale deed, rent and bhogya agreements: what each one is, sample papers, and a note you can
+            listen to <FaVolumeUp aria-hidden="true" /> in Kannada or English.
+          </p>
+        </div>
+        <div className="docs-band-links">
+          {LISTING_TYPES.map((t) => (
+            <Link key={t.value} to={`/documents?for=${t.value}`} className="btn btn-light btn-sm">
+              {bi(t.buyLabel, t.buyKn)}
+            </Link>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -260,7 +283,7 @@ export default function Home() {
           </picture>
           <div className="hero-copy">
             <span className="hero-chip">
-              <KarnatakaFlag width={22} /> <span className="kn">ನಮಸ್ಕಾರ!</span> Welcome to Karnataka’s property bazaar
+              <LogoMark logo={logo} width={22} /> <span className="kn">ನಮಸ್ಕಾರ!</span> Welcome to Karnataka’s property bazaar
             </span>
             <h1>
               {isEn ? (
@@ -345,6 +368,7 @@ export default function Home() {
           {hotSection}
           {postCard && <section className="container section">{postCard}</section>}
           {farmSection}
+          {docsSection}
           {/* <section className="container section">{userCard}</section> */}
         </>
       ) : (
@@ -359,6 +383,7 @@ export default function Home() {
           {hotSection}
           {categorySection}
           {farmSection}
+          {docsSection}
         </>
       )}
 

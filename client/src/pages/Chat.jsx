@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import { useLang } from '../context/LangContext.jsx';
 import { Avatar, EmptyState, FeatureOff, Loader } from '../components/Common.jsx';
-import KarnatakaFlag from '../components/KarnatakaFlag.jsx';
+import { LogoMark } from '../components/SiteLogo.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
 import { useFeatures } from '../context/FeaturesContext.jsx';
 import PaymentNotice from '../components/PaymentNotice.jsx';
@@ -29,7 +29,7 @@ const SELLER_QUICK = [
 ];
 
 export default function Chat() {
-  const { on } = useFeatures();
+  const { on, logo } = useFeatures();
   const { conversationId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -294,7 +294,7 @@ export default function Chat() {
       <section className="chat-pane">
         {!conversationId ? (
           <div className="chat-empty">
-            <KarnatakaFlag width={90} waving />
+            <LogoMark logo={logo} width={90} waving />
             <h3>Select a conversation <small className="kn">ಸಂಭಾಷಣೆ ಆಯ್ಕೆಮಾಡಿ</small></h3>
             <QuoteBanner variant="card" />
           </div>

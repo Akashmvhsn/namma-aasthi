@@ -15,6 +15,7 @@ import { Favorites, MyAds, NotFound, Profile, SellerProfile } from './pages/Acco
 
 // Admin code is a separate bundle — regular visitors never download it.
 const AdminPanel = lazy(() => import('./pages/Admin.jsx'));
+const Documents = lazy(() => import('./pages/Documents.jsx')); // big sample papers: loaded only when opened
 const AdminLogin = lazy(() => import('./pages/Admin.jsx').then((m) => ({ default: m.AdminLogin })));
 const AdminRoute = lazy(() => import('./pages/Admin.jsx').then((m) => ({ default: m.AdminRoute })));
 
@@ -58,6 +59,7 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/documents" element={<Suspense fallback={<Loader />}><Documents /></Suspense>} />
         <Route element={<ProtectedRoute />}>
           <Route path="/post" element={<PostProperty />} />
           <Route path="/property/:id/edit" element={<PostProperty />} />

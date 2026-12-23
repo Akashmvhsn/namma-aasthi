@@ -15,6 +15,7 @@ export const FEATURE_KEYS = [
   'registration', 'agents', 'posting', 'videos',
   'emi', 'map', 'similar',
   'pincodeSearch', 'heroSlider', 'hotAreas', 'budgetChips', 'quotes', 'langToggle',
+  'docGuide',
 ];
 
 const ID = 'features';

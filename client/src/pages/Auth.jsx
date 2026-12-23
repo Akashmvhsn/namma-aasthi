@@ -5,7 +5,7 @@ import { FaEnvelope, FaLock, FaUser, FaPhoneAlt, FaEye, FaEyeSlash, FaIdCard } f
 import { useAuth } from '../context/AuthContext.jsx';
 import api, { errMsg } from '../api/client.js';
 import { bi, useLang } from '../context/LangContext.jsx';
-import KarnatakaFlag from '../components/KarnatakaFlag.jsx';
+import { LogoMark } from '../components/SiteLogo.jsx';
 import QuoteBanner from '../components/QuoteBanner.jsx';
 import { FeatureOff } from '../components/Common.jsx';
 import { AccountTypePicker } from '../components/AccountType.jsx';
@@ -28,11 +28,12 @@ function useAfterAuth() {
 
 function AuthLayout({ title, kn, subtitle, children }) {
   useLang();
+  const { logo } = useFeatures();
   return (
     <div className="auth">
       <div className="auth-card">
         <div className="auth-art">
-          <KarnatakaFlag width={84} waving />
+          <LogoMark logo={logo} width={84} waving />
           <h2 className="kn kn-keep">ನಮ್ಮ ಆಸ್ತಿ</h2>
           <p>Karnataka’s own property marketplace</p>
           <QuoteBanner variant="auth" />

@@ -21,6 +21,7 @@ import { pinIcon, TILE_ATTR, TILE_URL } from '../components/LocationPicker.jsx';
 import { Avatar, EmptyState, Loader } from '../components/Common.jsx';
 import {
   AMENITY_MAP, CATEGORY_MAP, FACING_MAP, FURNISHING_MAP, LEVEL_MAP, SELLER_TYPES, SOIL_MAP, WATER_MAP, FARM_CATEGORIES,
+  canonicalCategory,
 } from '../data/constants.js';
 import {
   acreGunta, bhkLabel, formatArea, formatPrice, pricePerUnit, priceSuffix, timeAgo,
@@ -316,7 +317,7 @@ export default function PropertyDetail() {
                 )}
                 {!user && (canChat || canCall) && <p className="help center">🔐 Login required to {contactNote}.</p>}
                 {!canChat && !canCall && <p className="help center">Contacting sellers is turned off for now. <span className="kn">ಸಂಪರ್ಕ ಸದ್ಯಕ್ಕೆ ಲಭ್ಯವಿಲ್ಲ</span></p>}
-                <PaymentNotice />
+                <PaymentNotice docs={{ for: p.listingType, type: canonicalCategory(p.category) }} />
               </>
             )}
             {sideActions && <div className="seller-actions">

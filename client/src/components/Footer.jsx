@@ -30,6 +30,7 @@ export default function Footer() {
           <Link to="/properties?listingType=lease">{bi('Lease', 'ಭೋಗ್ಯ')}</Link>
           <Link to="/properties?category=agricultural">{bi('Farm land', 'ಕೃಷಿ ಭೂಮಿ')}</Link>
           <Link to="/properties?category=plot">{bi('Sites', 'ನಿವೇಶನ')}</Link>
+          {on('docGuide') && <Link to="/documents">{bi('Documents to check', 'ದಾಖಲೆ ಮಾರ್ಗದರ್ಶಿ')}</Link>}
         </div>
         <div>
           <h4>Popular cities <small className="kn">ನಗರಗಳು</small></h4>
@@ -46,6 +47,7 @@ export default function Footer() {
           {on('chat') && <Link to="/chat">Messages</Link>}
           <p className="footer-tip">
             {tr('Check the Khata, Pahani (RTC) and EC documents before paying any advance.', <span className="kn">ಮುಂಗಡ ಪಾವತಿಸುವ ಮುನ್ನ ಖಾತಾ, ಪಹಣಿ (RTC), EC ದಾಖಲೆಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.</span>)}
+            {on('docGuide') && <> <Link to="/documents" className="footer-tip-link">{bi('See the list', 'ಪಟ್ಟಿ ನೋಡಿ')} →</Link></>}
           </p>
         </div>
       </div>

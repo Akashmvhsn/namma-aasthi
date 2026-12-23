@@ -38,6 +38,8 @@ export const FEATURE_GROUPS = [
       { key: 'emi', en: 'EMI calculator', kn: 'EMI ಲೆಕ್ಕ', help: 'The home-loan EMI calculator on ads for sale.' },
       { key: 'map', en: 'Maps', kn: 'ನಕ್ಷೆ', help: 'The map on ad pages and the Map view in search. Owners can still pin the spot when posting.' },
       { key: 'similar', en: 'Similar properties', kn: 'ಇದೇ ರೀತಿಯ ಆಸ್ತಿಗಳು', help: 'The “Similar properties” row under each ad.' },
+      { key: 'docGuide', en: 'Documents guide', kn: 'ದಾಖಲೆ ಮಾರ್ಗದರ್ಶಿ',
+        help: 'The “Documents to check” page: sample papers, the read-aloud note, and its links on ads, the home page and the footer.' },
     ],
   },
   {
