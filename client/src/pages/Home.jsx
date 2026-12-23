@@ -68,7 +68,9 @@ export default function Home() {
   const [tab, setTab] = useState('sale');
   const [district, setDistrict] = useState('');
   const [areaText, setAreaText] = useState(''); // pincode search on: the box takes an area's name or a pincode
-  const [areaId, setAreaId] = useState(''); // pincode search off: one of the chosen district's hot areas
+  const [areaId, setAreaId] = useState(''); // pincode search off: a hot area of the chosen district (buy) or city (rent / lease)
+  const [cityId, setCityId] = useState(''); // rent / lease: a hot city…
+  const [taluk, setTaluk] = useState(''); // …or a district and its taluk
   const [latest, setLatest] = useState(null);
   const [farms, setFarms] = useState([]);
   const [stats, setStats] = useState({ total: 0, byCategory: {} });
@@ -85,15 +87,42 @@ export default function Home() {
     api.get('/properties', { params: { limit: 4, category: 'agricultural', listingType: 'sale' } }).then((r) => setFarms(r.data.items)).catch(() => {});
   }, [phone]);
 
+  /*
+   * Where to search, with pincode search off:
+   *   Buy: district, then its hot areas, or its taluks when it has one hot area or none.
+   *   Rent / lease: a hot city and one of its areas, OR a district and one of its taluks.
+   * With pincode search on, a box takes an area's name or a pincode, next to the district.
+   */
   const byPincode = on('pincodeSearch');
   const districtAreas = on('hotAreas') ? hotAreas.filter((a) => a.district === district) : [];
+  const talukList = districts.find((x) => x.name === district)?.taluks || [];
+  const cityMode = !byPincode && tab !== 'sale' && on('hotAreas') && hotCities.length > 0;
+  const city = cityMode ? hotCities.find((c) => c.id === cityId) : null;
+  const cityDistricts = city ? [...new Set(city.areas.map((a) => a.district))] : [];
+  const showAreas = !byPincode && tab === 'sale' && districtAreas.length > 1;
+  const showTaluk = !byPincode && Boolean(district) && !showAreas;
+
+  const pickTab = (value) => {
+    if ((value === 'sale') !== (tab === 'sale')) { setAreaId(''); setCityId(''); } // the area lists differ between buy and rent / lease
+    setTab(value);
+  };
+  const pickDistrict = (value) => { setDistrict(value); setTaluk(''); setAreaId(''); setCityId(''); };
+  const pickCity = (value) => { setCityId(value); setAreaId(''); setDistrict(''); setTaluk(''); };
 
   const search = (e) => {
     e.preventDefault();
     const typed = byPincode ? areaQuery(areaText, hotAreas, district) : {};
     const p = new URLSearchParams({ listingType: tab, ...typed });
-    if (district && !typed.area && !typed.pincode) p.set('district', district); // a typed area or pincode already says where
-    if (!byPincode && areaId) p.set('area', areaId);
+    if (city) {
+      // a whole city: its district when it has one (Bengaluru → Bengaluru Urban), else all its areas (More cities)
+      if (areaId) p.set('area', areaId);
+      else if (cityDistricts.length === 1) p.set('district', cityDistricts[0]);
+      else p.set('area', city.areas.map((a) => a.id).join(','));
+    } else {
+      if (district && !typed.area && !typed.pincode) p.set('district', district); // a typed area or pincode already says where
+      if (showAreas && areaId) p.set('area', areaId);
+      if (showTaluk && taluk) p.set('taluk', taluk);
+    }
     navigate(`/properties?${p}`);
   };
 
@@ -306,7 +335,7 @@ export default function Home() {
           <form className="search-card" onSubmit={search}>
             <div className="search-tabs" role="tablist">
               {LISTING_TYPES.map((t) => (
-                <button key={t.value} type="button" role="tab" aria-selected={tab === t.value} className={tab === t.value ? 'on' : ''} onClick={() => setTab(t.value)}>
+                <button key={t.value} type="button" role="tab" aria-selected={tab === t.value} className={tab === t.value ? 'on' : ''} onClick={() => pickTab(t.value)}>
                   {t.buyLabel} <small className="kn">{t.buyKn}</small>
                 </button>
               ))}
@@ -329,21 +358,72 @@ export default function Home() {
                   </datalist>
                 </label>
               )}
-              <label className="search-district">
-                <span>District <small className="kn">ಜಿಲ್ಲೆ</small></span>
-                <select className="input" value={district} onChange={(e) => { setDistrict(e.target.value); setAreaId(''); }}>
-                  <option value="">All districts</option>
-                  {districts.map((x) => <option key={x.name} value={x.name}>{bi(x.name, x.kn)}</option>)}
-                </select>
-              </label>
-              {!byPincode && districtAreas.length > 0 && (
-                <label className="search-area">
-                  <span>Hot area <small className="kn">ಜನಪ್ರಿಯ ಪ್ರದೇಶ</small></span>
-                  <select className="input" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
-                    <option value="">{bi(`All of ${district}`, 'ಎಲ್ಲಾ ಪ್ರದೇಶಗಳು')}</option>
-                    {districtAreas.map((a) => <option key={a.id} value={a.id}>{bi(a.name, a.kn)}</option>)}
-                  </select>
-                </label>
+              {cityMode ? (
+                <div className="search-either">
+                  <div className="search-pair">
+                    <label>
+                      <span>Hot city <small className="kn">ನಗರ</small></span>
+                      <select className="input" value={cityId} onChange={(e) => pickCity(e.target.value)}>
+                        <option value="">{tr('Select', 'ಆಯ್ಕೆ ಮಾಡಿ')}</option>
+                        {hotCities.map((c) => <option key={c.id} value={c.id}>{bi(c.name, c.kn)}</option>)}
+                      </select>
+                    </label>
+                    <label>
+                      <span>Area <small className="kn">ಪ್ರದೇಶ</small></span>
+                      <select className="input" value={areaId} disabled={!city} onChange={(e) => setAreaId(e.target.value)}>
+                        <option value="">{tr('All areas', 'ಎಲ್ಲಾ')}</option>
+                        {city?.areas.map((a) => (
+                          <option key={a.id} value={a.id}>{bi(cityDistricts.length > 1 ? areaLabel(a) : a.name, a.kn)}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <div className="search-or">{bi('OR', 'ಅಥವಾ')}</div>
+                  <div className="search-pair">
+                    <label>
+                      <span>District <small className="kn">ಜಿಲ್ಲೆ</small></span>
+                      <select className="input" value={district} onChange={(e) => pickDistrict(e.target.value)}>
+                        <option value="">{tr('Select', 'ಆಯ್ಕೆ ಮಾಡಿ')}</option>
+                        {districts.map((x) => <option key={x.name} value={x.name}>{bi(x.name, x.kn)}</option>)}
+                      </select>
+                    </label>
+                    <label>
+                      <span>Taluk <small className="kn">ತಾಲ್ಲೂಕು</small></span>
+                      <select className="input" value={taluk} disabled={!district} onChange={(e) => setTaluk(e.target.value)}>
+                        <option value="">{tr('All taluks', 'ಎಲ್ಲಾ')}</option>
+                        {talukList.map((t) => <option key={t} value={t}>{t}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <label className="search-district">
+                    <span>District <small className="kn">ಜಿಲ್ಲೆ</small></span>
+                    <select className="input" value={district} onChange={(e) => pickDistrict(e.target.value)}>
+                      <option value="">All districts</option>
+                      {districts.map((x) => <option key={x.name} value={x.name}>{bi(x.name, x.kn)}</option>)}
+                    </select>
+                  </label>
+                  {showAreas && (
+                    <label className="search-area">
+                      <span>Hot area <small className="kn">ಜನಪ್ರಿಯ ಪ್ರದೇಶ</small></span>
+                      <select className="input" value={areaId} onChange={(e) => setAreaId(e.target.value)}>
+                        <option value="">{bi(`All of ${district}`, 'ಎಲ್ಲಾ ಪ್ರದೇಶಗಳು')}</option>
+                        {districtAreas.map((a) => <option key={a.id} value={a.id}>{bi(a.name, a.kn)}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  {showTaluk && (
+                    <label className="search-area">
+                      <span>Taluk <small className="kn">ತಾಲ್ಲೂಕು</small></span>
+                      <select className="input" value={taluk} onChange={(e) => setTaluk(e.target.value)}>
+                        <option value="">{bi(`All taluks of ${district}`, 'ಎಲ್ಲಾ ತಾಲ್ಲೂಕುಗಳು')}</option>
+                        {talukList.map((t) => <option key={t} value={t}>{t}</option>)}
+                      </select>
+                    </label>
+                  )}
+                </>
               )}
               <div className="search-actions">
                 <button type="button" className="btn btn-outline" onClick={nearMe} disabled={locating}>

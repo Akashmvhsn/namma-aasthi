@@ -459,6 +459,15 @@ select.input { appearance: none; padding-right: 34px; background-image: linear-g
 .search-row { display: flex; align-items: flex-end; gap: 12px; padding: 14px 16px 16px; flex-wrap: wrap; }
 .search-district, .search-area { flex: 1 1 220px; display: flex; flex-direction: column; gap: 5px; font-size: 0.82rem; font-weight: 600; color: var(--ink-2); }
 .search-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+/* rent / lease: hot city → area, OR district → taluk */
+.search-either { flex: 1 1 100%; display: grid; gap: 8px; min-width: 0; }
+.search-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
+.search-pair label { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 0.82rem; font-weight: 600; color: var(--ink-2); }
+.search-pair label small.kn { font-size: 0.74rem; }
+.search-pair select.input { font-size: 0.9rem; padding-left: 10px; padding-right: 28px; text-overflow: ellipsis; background-position: calc(100% - 15px) 52%, calc(100% - 10px) 52%; }
+.search-pair .input:disabled { opacity: 0.55; cursor: not-allowed; }
+.search-or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.74rem; font-weight: 800; letter-spacing: 0.06em; }
+.search-or::before, .search-or::after { content: ''; flex: 1; height: 1px; background: var(--line-2); }
 .hero-stats { margin: 12px 0 0; text-align: center; color: var(--ink-2); font-size: 0.9rem; }
 .hero-stats b { color: var(--kn-red); }
 
